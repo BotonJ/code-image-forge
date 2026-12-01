@@ -8,7 +8,10 @@
     {"type": "inside", "a": "text", "b": "safe", "why": "文字都在安全区内"},
     {"type": "outside", "a": "text", "b": "dot", "note": "文字不压在圆上"},
     {"type": "gap", "a": "t-title", "b": "t-foot", "min": 40, "why": "标题与页脚留出间隔"},
-    {"type": "font_min", "a": "text", "min": 12}
+    {"type": "font_min", "a": "text", "min": 12},
+    {"type": "order", "a": "t-sub", "b": "dot", "dir": "above", "why": "枚举参数写成单个字符串也要认"},
+    {"type": "align", "a": "t-sub", "b": "t-title", "edge": "left", "tol": 1},
+    {"type": "inset", "a": "t-sub", "b": "safe", "min": 0, "sides": ["top", "left"]}
   ],
   "forbid": ["文字压在花纹上"]
 }

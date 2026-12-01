@@ -136,6 +136,33 @@ def geometry(svg_path, spec, static=False, metrics=None):
     return dict(els=els, W=W, H=H, source=source, unseen=unseen)
 
 
+def analyze(svg_path, spec, static=False, metrics=None):
+    """check / table / brief 共用的流程：几何 → spec 校验 → 硬规则与断言。返回 (g, issues, info)。"""
+    g = geometry(svg_path, spec, static=static, metrics=metrics)
+    v = K.validate_spec(spec)
+    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"],
+                               svg_bytes=os.path.getsize(svg_path), skip=v["skip"])
+    info["assert_total"] = v["total"]
+    info["unchecked"] = v["unchecked"] + info.get("unchecked", [])
+    return g, v["issues"] + issues, info
+
+
+def _spec_status(has_spec, info):
+    """表头里的 spec 状态。「有」不够——要说清断言查了几条。"""
+    if not has_spec:
+        return "无——硬规则之外什么都没查"
+    total = info.get("assert_total") or 0
+    if not total:
+        return "有，没有 assert——硬规则之外什么都没查"
+    un = info.get("unchecked") or []
+    if not un:
+        return "有  断言 %d 条：都查了" % total
+    why = {}
+    for u in un:
+        why[u["why"]] = why.get(u["why"], 0) + 1
+    return "有  断言 %d 条：查了 %d，没查 %d（%s）" % (total, total - len(un), len(un), "、".join("%s %d" % kv for kv in why.items()))
+
+
 def numbered(g):
     """参与编号的元素：去掉满版底色。序号与 view --ids、table 一致。"""
     return [e for e in g["els"] if not e.get("is_bg")]
@@ -284,11 +311,12 @@ def cmd_measure(a):
 # ------------------------------------------------------------------ check / table
 def cmd_check(a):
     spec = load_spec(a.svg, a.spec)
-    g = geometry(a.svg, spec, static=a.static, metrics=a.metrics)
-    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))
+    has_spec = bool(spec)                                # 先记下：geometry() 会往 spec 里塞内部字段
+    g, issues, info = analyze(a.svg, spec, static=a.static, metrics=a.metrics)
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(dict(file=os.path.basename(a.svg), size=[g["W"], g["H"]], source=g["source"], bg=info.get("bg"),
+                           spec=dict(total=info.get("assert_total", 0), unchecked=info.get("unchecked", [])),
                            errors=sum(1 for i in issues if i["sev"] == "error"), issues=issues, info=info,
                            elements=[dict(n=n, key=e["key"], tag=e["tag"], bbox=[round(v, 1) for v in e["bbox"]],
                                           fill=R.rgb_to_hex(e["fill"]) if e["fill"] else None, font=e["font"],
@@ -299,7 +327,7 @@ def cmd_check(a):
     else:
         say("硬校验  %s   画布 %s×%s   几何来源：%s   spec：%s" % (
             os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
-            "浏览器实测" if g["source"] == "browser" else "静态近似", "有" if spec else "无"))
+            "浏览器实测" if g["source"] == "browser" else "静态近似", _spec_status(has_spec, info)))
         say("-" * 72)
         if not issues:
             say("✓ 没有发现问题")
@@ -321,8 +349,7 @@ def _row(n, e):
 
 def cmd_table(a):
     spec = load_spec(a.svg, a.spec)
-    g = geometry(a.svg, spec, static=a.static)
-    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))      # 为了在表里填上对比度
+    g, _, _ = analyze(a.svg, spec, static=a.static)      # 为了在表里填上对比度
     items = list(enumerate(numbered(g), 1))
     if a.select:
         keys = {e["key"] for e in (K.select(g["els"], a.select) or [])}
@@ -501,8 +528,7 @@ def _collide_rows(svg_path, spec, g, hidden_png):
 
 def cmd_collide(a):
     spec = load_spec(a.svg, a.spec)
-    g = geometry(a.svg, spec, static=False)
-    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))
+    g, _, _ = analyze(a.svg, spec)
     hidden = a.out or derived(os.path.splitext(a.svg)[0] + ".png", "no-text")
     try:
         rows = _collide_rows(a.svg, spec, g, hidden)
@@ -523,11 +549,12 @@ def cmd_collide(a):
 def cmd_brief(a):
     """评审简报：只列事实，不带生成器的理由——交给一个没看过生成过程的评审者。"""
     spec = load_spec(a.svg, a.spec)
-    g = geometry(a.svg, spec, static=a.static)
-    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))
+    has_spec = bool(spec)
+    g, issues, info = analyze(a.svg, spec, static=a.static)
     use = spec.get("use") or {}
     say("评审简报  %s   %s×%s   几何来源：%s" % (os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
                                           "浏览器实测" if g["source"] == "browser" else "静态近似"))
+    say("spec：%s" % _spec_status(has_spec, info))
     say("用途：%s   必须可用的尺寸：%s%s" % (use.get("medium", "未说明"), use.get("must_work_at") or use.get("sizes") or "未说明",
                                          "   要求无缝" if use.get("seamless") else ""))
     if spec.get("forbid"):

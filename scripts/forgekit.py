@@ -7,6 +7,7 @@ forgekit.py — forge.py 的引擎：位图读写、渲染、浏览器测量、�
   · 有浏览器 → measure() 拿到每个元素（含文字）在画布坐标系里的真实包围盒，与看图同精度；
   · 没有浏览器 → parse_static() 做近似解析，并明确报告哪些东西它看不见。
 """
+import difflib
 import json
 import math
 import os
@@ -1103,10 +1104,123 @@ DEFAULT_RULES = dict(min_contrast=4.5, min_contrast_large=3.0, margin=0.04, max_
                      max_bytes=256 * 1024, min_font=12, grid=0, bleed=[])
 
 
-def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None):
+# ------------------------------------------------------------------ spec 校验
+# 写进 spec 却没有被检查的东西必须明说：静默忽略等于没查，而使用者会以为查过了。
+ASSERT_TYPES = {                      # 断言类型 → (必需参数, 可选参数)；a 对所有类型可选（默认 *）
+    "inside": ((), ("b", "tol")), "outside": ((), ("b", "tol")), "gap": (("min",), ("b",)),
+    "inset": (("min",), ("b", "sides", "tol")), "align": ((), ("b", "edge", "tol")), "order": ((), ("b", "dir")),
+    "size_min": ((), ("min_w", "min_h")), "count": ((), ("min", "max", "n")),
+    "font_min": (("min",), ()), "font_max": (("max",), ()), "stroke_in": (("values",), ()), "pair_gap": (("min",), ("b",)),
+}
+ASSERT_FREE = {"why", "note", "notes", "comment", "desc", "description"}     # 说明性字段：给人读，不参与检查
+ASSERT_ANY_OF = {"size_min": ("min_w", "min_h"), "count": ("min", "max", "n")}   # 至少给一个，否则恒成立
+ASSERT_NUM = {"min", "max", "min_w", "min_h", "tol"}
+ASSERT_ENUM = {"sides": ("left", "top", "right", "bottom"), "edge": ("left", "center", "right", "top", "middle", "bottom"),
+               "dir": ("above", "below", "left-of", "right-of")}
+SPEC_TOP = {"use", "canvas", "rules", "assert", "forbid", "asset", "budget", "name", "title", "version", "notes", "description"}
+SPEC_NEAR = {"assertions": "assert", "asserts": "assert", "checks": "assert", "validations": "assert", "constraints": "assert",
+             "uses": "use", "rule": "rules", "forbids": "forbid", "forbidden": "forbid", "canvases": "canvas"}
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _check_assert(a):
+    """一条断言按写的能不能查。能查返回 None；不能查返回原因。"""
+    if not isinstance(a, dict):
+        return "断言不是对象：%r" % (a,)
+    typ = a.get("type")
+    if typ not in ASSERT_TYPES:
+        close = difflib.get_close_matches(str(typ), list(ASSERT_TYPES), 2, 0.5)
+        return "没识别的类型「%s」%s——这条没查" % (typ, "（相近的：%s）" % " / ".join(close) if close else "")
+    req, opt = ASSERT_TYPES[typ]
+    label = "断言「%s %s」" % (a.get("a", "*"), typ)
+    unknown = [k for k in a if k not in ("type", "a") and k not in req and k not in opt and k not in ASSERT_FREE]
+    if unknown:
+        parts = []
+        for k in unknown:
+            others = [t for t, (r, o) in ASSERT_TYPES.items() if k in r or k in o]
+            parts.append("「%s」不是 %s 的参数（它用 %s%s）" % (k, typ, " / ".join(req + opt) or "无参数",
+                                                       "；「%s」是 %s 的参数" % (k, " / ".join(others)) if others else ""))
+        return "%s：%s——这条没查" % (label, "；".join(parts))
+    missing = [k for k in req if k not in a]
+    if missing:
+        return "%s：缺必需参数 %s——这条没查" % (label, " / ".join(missing))
+    if typ in ASSERT_ANY_OF and not any(k in a for k in ASSERT_ANY_OF[typ]):
+        return "%s：%s 至少给一个，否则恒成立、等于没查" % (label, " / ".join(ASSERT_ANY_OF[typ]))
+    for k in req + opt:
+        if k in a:
+            if k in ASSERT_NUM and not _is_num(a[k]):
+                return "%s：参数 %s 应该是数字，现在是 %r——这条没查" % (label, k, a[k])
+            if k in ASSERT_ENUM:                                   # 单个值或数组都行："above" / ["bottom", "left"]
+                vals = a[k] if isinstance(a[k], list) else [a[k]]
+                if [s for s in vals if s not in ASSERT_ENUM[k]]:
+                    return "%s：参数 %s 只认 %s，现在是 %r——这条没查" % (label, k, " / ".join(ASSERT_ENUM[k]), a[k])
+            if k == "values" and (not isinstance(a[k], list) or not all(_is_num(v) for v in a[k])):
+                return "%s：参数 values 应该是数字数组，现在是 %r——这条没查" % (label, a[k])
+            if k in ("a", "b") and not isinstance(a[k], str):
+                return "%s：选择器 %s 应该是字符串，现在是 %r——这条没查" % (label, k, a[k])
+    return None
+
+
+def validate_spec(spec):
+    """spec 校验。返回 dict(issues, skip, total, unchecked)：skip 是没法按写的查的断言序号（unchecked 带原因，
+    给表头报数用），total 是断言总数。
+    级别：断言查不了 → error（只有把断言写到能查，这条要求才算数）；rules / canvas 里没被读取的键 → warn；
+    纯说明性的未知顶层键 → info。"""
+    issues, skip, total, unchecked = [], set(), 0, []
+    if not isinstance(spec, dict):
+        return dict(issues=[dict(sev="error", code="E_SPEC", el=None, msg="spec.json 的顶层应该是对象，现在是 %s" % type(spec).__name__)],
+                    skip=skip, total=total, unchecked=unchecked)
+
+    def add(sev, code, msg):
+        issues.append(dict(sev=sev, code=code, msg=msg, el=None))
+
+    for k in spec:
+        if k in SPEC_TOP or k.startswith("_"):
+            continue
+        target = SPEC_NEAR.get(k) or (difflib.get_close_matches(k, ["assert", "use", "canvas", "rules", "forbid"], 1, 0.75) or [None])[0]
+        if target == "assert":
+            n = len(spec[k]) if isinstance(spec[k], list) else 0
+            add("error", "E_SPEC", "顶层键「%s」应该是「assert」——%s一条都没查" % (k, "这 %d 条断言" % n if n else "断言"))
+            total, unchecked = n, [dict(i=i, why="没识别") for i in range(n)]
+        elif target:
+            add("error", "E_SPEC", "顶层键「%s」应该是「%s」" % (k, target))
+        else:
+            add("info", "I_SPEC", "顶层键「%s」没有被任何检查读取（只是说明）" % k)
+    rules = spec.get("rules")
+    if rules is not None and not isinstance(rules, dict):
+        add("error", "E_SPEC", "rules 应该是对象，现在是 %s" % type(rules).__name__)
+    if isinstance(rules, dict):
+        unk = [k for k in rules if k not in DEFAULT_RULES]
+        if unk:
+            add("warn", "W_SPEC", "rules 里的 %s 没有任何规则读取（可用：%s）" % " / ".join(unk), " / ".join(DEFAULT_RULES))
+    canvas = spec.get("canvas")
+    if isinstance(canvas, dict):
+        unk = [k for k in canvas if k not in ("w", "h", "bg")]
+        if unk:
+            add("warn", "W_SPEC", "canvas 里的 %s 没有被读取——canvas 只认 w / h / bg，写别的画布尺寸核对不会执行" % " / ".join(unk))
+    asserts = spec.get("assert")
+    if asserts is None:
+        return dict(issues=issues, skip=skip, total=total, unchecked=unchecked)
+    if not isinstance(asserts, list):
+        add("error", "E_SPEC", "assert 应该是数组，现在是 %s" % type(asserts).__name__)
+        return dict(issues=issues, skip=skip, total=total, unchecked=unchecked)
+    for n, a in enumerate(asserts):
+        bad = _check_assert(a)
+        if bad:
+            add("error", "E_ASSERT_SPEC", "第 %d 条，%s" % (n + 1, bad))
+            skip.add(n)
+            unchecked.append(dict(i=n, why="没识别"))
+    return dict(issues=issues, skip=skip, total=len(asserts), unchecked=unchecked)
+
+
+def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None, skip=()):
     """硬规则 + spec 里的逐图断言。返回 (issues, info)。
     sev: error 必须修；warn 逐条判断；info 只报数，供评审参考。不打总分——分数会把不同性质的问题混成一个数。
-    pixels：浏览器模式下每条文字的墨迹统计（text_pixels()），有时对比度 / outside / 压花纹按像素定，包围盒只做预筛。"""
+    pixels：浏览器模式下每条文字的墨迹统计（text_pixels()），有时对比度 / outside / 压花纹按像素定，包围盒只做预筛。
+    skip：validate_spec 判定没法查的断言序号；info.unchecked 记下每条没查的断言和原因，表头要如实报。"""
     spec = spec or {}
     rules = dict(DEFAULT_RULES)
     rules.update(spec.get("rules") or {})
@@ -1243,8 +1357,11 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
     info["source"] = source
 
     # ---- spec.assert：与生成器一起写的逐图断言
-    for a in spec.get("assert") or []:
-        typ = a.get("type", "")
+    info["unchecked"] = []
+    for n, a in enumerate(spec.get("assert") or []):
+        if n in skip:                                    # validate_spec 已经报过原因（没识别）
+            continue
+        typ = a.get("type", "") if isinstance(a, dict) else ""
         name = "%s %s %s" % (a.get("a"), {"inside": "在…之内", "outside": "不碰", "gap": "间距≥%s" % a.get("min"),
                                         "inset": "在…之内且边距≥%s" % a.get("min"), "align": "对齐", "order": "位于…",
                                         "size_min": "不小于", "count": "数量", "font_min": "字号≥%s" % a.get("min"),
@@ -1263,6 +1380,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
                     Bsel = select(els, B)
                     if not Bsel:
                         add("info", "I_ASSERT_ABSENT", "断言「%s」：%s 不存在，这条没有对象可查（确认 id 没写错）" % (name, B))
+                        info["unchecked"].append(dict(i=n, why="对象不存在"))
                         continue
                     bbox_b = union([e["bbox"] for e in Bsel])
                 if not A:
