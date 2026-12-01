@@ -133,14 +133,14 @@ def geometry(svg_path, spec, static=False, metrics=None):
             c.get("w"), c.get("h"), R.num(W), R.num(H)))
     fallback = K.parse_color((spec.get("canvas") or {}).get("bg")) or ((255, 255, 255), 1.0)
     spec["_bg"] = K.mark_background(els, W, H, fallback[0])
-    return dict(els=els, W=W, H=H, source=source, unseen=unseen)
+    return dict(els=els, W=W, H=H, source=source, unseen=unseen, unverified=data.get("unverified") or [])
 
 
 def analyze(svg_path, spec, static=False, metrics=None):
     """check / table / brief 共用的流程：几何 → spec 校验 → 硬规则与断言。返回 (g, issues, info)。"""
     g = geometry(svg_path, spec, static=static, metrics=metrics)
     v = K.validate_spec(spec)
-    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"],
+    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], unverified=g.get("unverified", ()),
                                svg_bytes=os.path.getsize(svg_path), skip=v["skip"])
     info["assert_total"] = v["total"]
     info["unchecked"] = v["unchecked"] + info.get("unchecked", [])

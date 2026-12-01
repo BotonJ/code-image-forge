@@ -484,7 +484,56 @@ MEASURE_JS = r"""
       function mul(m, n) { return { a: m.a * n.a + m.c * n.b, b: m.b * n.a + m.d * n.b, c: m.a * n.c + m.c * n.d,
         d: m.b * n.c + m.d * n.d, e: m.e * n.a + m.f * n.c + n.e, f: m.e * n.b + m.f * n.d + n.f }; }
       var RI = inv(root.getScreenCTM());
-      var counts = {};
+      var counts = {}, unv = {};
+      // 祖先上的矩形裁剪框：getBoundingClientRect 不看 clip-path，裁掉的部分其实不可见。
+      // 根 svg 的视口不算——越出画布正是要报的。只认算得准的：clipPath 里单个 rect、inset()、
+      // 内层 svg / foreignObject 的 overflow；其它形状记为「未检查」，包围盒不动。
+      function clipOf(el) {
+        var box = null;
+        for (var p = el.parentElement; p && p !== root; p = p.parentElement) {
+          var at = p.tagName.toLowerCase(), cs2 = getComputedStyle(p), cp = cs2.clipPath, r2 = null, what = '';
+          if (cp && cp !== 'none') {
+            var m = /^\s*url\(\s*["']?#([^"'()]+)["']?\s*\)\s*$/.exec(cp);
+            if (m) {
+              var src = document.getElementById(m[1]);
+              var kids = src ? Array.prototype.filter.call(src.children, function (k) { return /^(rect|circle|ellipse|line|polyline|polygon|path|text|use)$/.test(k.tagName.toLowerCase()); }) : [];
+              if (src && kids.length === 1 && kids[0].tagName.toLowerCase() === 'rect' && !src.getAttribute('transform') &&
+                  !kids[0].getAttribute('transform') && !kids[0].getAttribute('clip-path')) {
+                try {
+                  var a = kids[0], rx = a.x.baseVal.value, ry = a.y.baseVal.value, rw = a.width.baseVal.value, rh = a.height.baseVal.value;
+                  if ((src.getAttribute('clipPathUnits') || 'userSpaceOnUse') === 'objectBoundingBox') {
+                    var ob = p.getBBox(); rx = ob.x + rx * ob.width; ry = ob.y + ry * ob.height; rw *= ob.width; rh *= ob.height;
+                  }
+                  var CT = p.getScreenCTM();
+                  if (CT) {
+                    var c0x = CT.a * rx + CT.c * ry + CT.e, c0y = CT.b * rx + CT.d * ry + CT.f;
+                    var c1x = CT.a * (rx + rw) + CT.c * (ry + rh) + CT.e, c1y = CT.b * (rx + rw) + CT.d * (ry + rh) + CT.f;
+                    r2 = { left: Math.min(c0x, c1x), top: Math.min(c0y, c1y), right: Math.max(c0x, c1x), bottom: Math.max(c0y, c1y) };
+                  }
+                } catch (e) { what = 'clip-path=url(#' + m[1] + ')'; }
+              } else { what = 'clip-path=url(#' + m[1] + ')（不是单个矩形）'; }
+            } else if (/^inset\(/.test(cp)) {
+              var nums = cp.slice(6, -1).match(/[\d.]+(px|%)?/g) || [], pr = p.getBoundingClientRect();
+              if (nums.length && pr.width + pr.height > 0) {
+                var val = function (s, whole) { return s.indexOf('%') >= 0 ? parseFloat(s) / 100 * whole : parseFloat(s) || 0; };
+                var t = val(nums[0], pr.height), rt = nums.length > 1 ? val(nums[1], pr.width) : t;
+                var b = nums.length > 2 ? val(nums[2], pr.height) : t, l = nums.length > 3 ? val(nums[3], pr.width) : rt;
+                r2 = { left: pr.left + l, top: pr.top + t, right: pr.right - rt, bottom: pr.bottom - b };
+              }
+            } else { what = 'clip-path=' + cp.slice(0, 24); }
+          } else if ((at === 'svg' || at === 'foreignobject') && cs2.overflow !== 'visible') {
+            r2 = p.getBoundingClientRect();
+          }
+          if (r2) {
+            box = box ? { left: Math.max(box.left, r2.left), top: Math.max(box.top, r2.top), right: Math.min(box.right, r2.right), bottom: Math.min(box.bottom, r2.bottom) } : r2;
+          } else if (what) {
+            var key = what + '|' + (p.id || at);
+            if (!unv[key]) unv[key] = { clip: what, owner: p.id || at, n: 0 };
+            unv[key].n++;
+          }
+        }
+        return box;
+      }
       var els = root.querySelectorAll('rect,circle,ellipse,line,polyline,polygon,path,text,image,use,g');
       for (var i = 0; i < els.length; i++) {
         var el = els[i], tag = el.tagName.toLowerCase();
@@ -497,22 +546,36 @@ MEASURE_JS = r"""
         if (skip) continue;
         var cs = getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-        var r = el.getBoundingClientRect();
+        var r = el.getBoundingClientRect(), cb = null;
+        try { cb = clipOf(el); } catch (e) { cb = null; }
+        if (cb) {                                    // 与裁剪框求交；完全被裁掉的记 hidden
+          r = { left: Math.max(r.left, cb.left), top: Math.max(r.top, cb.top), right: Math.min(r.right, cb.right), bottom: Math.min(r.bottom, cb.bottom) };
+        }
         var x0 = ux(r.left), y0 = uy(r.top), x1 = ux(r.right), y1 = uy(r.bottom);
         var sw = 0;
         if (tag !== 'text' && tag !== 'g' && cs.stroke !== 'none') {
           try { var M = mul(RI, el.getScreenCTM()); sw = (parseFloat(cs.strokeWidth) || 0) * Math.sqrt(Math.abs(M.a * M.d - M.b * M.c)); } catch (e) { sw = 0; }
           if (!isFinite(sw)) sw = 0;
         }
-        if (x1 - x0 + sw < 0.01 && y1 - y0 + sw < 0.01) continue;
+        var hidden = !!cb && (x1 - x0 < 0.01 && y1 - y0 < 0.01);
+        if (!hidden && x1 - x0 + sw < 0.01 && y1 - y0 + sw < 0.01) continue;
         out.push({ tag: tag, id: el.id || '', cls: el.getAttribute('class') || '', n: counts[tag],
-          bbox: [x0 - sw / 2, y0 - sw / 2, x1 + sw / 2, y1 + sw / 2],
+          bbox: [x0 - sw / 2, y0 - sw / 2, x1 + sw / 2, y1 + sw / 2], hidden: hidden, node: el,
           fill: cs.fill, fillOpacity: cs.fillOpacity, opacity: cs.opacity, stroke: cs.stroke, strokeWidth: cs.strokeWidth,
           strokeWidthUser: isFinite(sw) ? sw : 0,
           fontSize: cs.fontSize, fontWeight: cs.fontWeight, text: tag === 'text' ? el.textContent : '',
           href: el.getAttribute('href') || el.getAttribute('xlink:href') || '' });
       }
-      done({ vw: vb.width, vh: vb.height, els: out });
+      for (var i = 0; i < out.length; i++) if (out[i].tag === 'g') {   // 组的框 = 它里面看得见的图元裁剪后的并集
+        var u = null;
+        for (var j = 0; j < out.length; j++) if (j !== i && out[j].tag !== 'g' && !out[j].hidden && out[i].node.contains(out[j].node)) {
+          var b = out[j].bbox; u = u ? [Math.min(u[0], b[0]), Math.min(u[1], b[1]), Math.max(u[2], b[2]), Math.max(u[3], b[3])] : b.slice();
+        }
+        if (u) out[i].bbox = u; else out[i].hidden = true;
+      }
+      for (var i = 0; i < out.length; i++) delete out[i].node;
+      var unverified = []; for (var k in unv) unverified.push(unv[k]);
+      done({ vw: vb.width, vh: vb.height, els: out, unverified: unverified });
     } catch (err) { done({ error: String(err) }); }
   }
   if (document.fonts && document.fonts.ready) { document.fonts.ready.then(run); } else { run(); }
@@ -1010,11 +1073,13 @@ def normalize(data, source):
     out = []
     for r in data.get("els", []):
         f = parse_color(r.get("fill"))
+        if r["tag"] == "line":                          # <line> 永远不会被填充：计算样式里的默认黑色不是画出来的颜色
+            f = None
         s = parse_color(r.get("stroke"))
         fs = r.get("fontSize") or ""
         font = _num(fs, None) if fs else None
         out.append(dict(key=r.get("id") or "%s#%s" % (r["tag"], r.get("n", 0)), id=r.get("id", ""), tag=r["tag"],
-                        cls=r.get("cls", ""), bbox=[float(v) for v in r["bbox"]],
+                        cls=r.get("cls", ""), bbox=[float(v) for v in r["bbox"]], hidden=bool(r.get("hidden")),
                         fill=f[0] if f and r["tag"] not in ("use", "g") else None,   # <use>/<g> 自己的 fill 不代表画出来的颜色
                         alpha=(f[1] if f else 1.0) * _num(r.get("fillOpacity"), 1.0) * _num(r.get("opacity"), 1.0),
                         stroke=s[0] if s else None, sw=_num(r.get("strokeWidthUser"), _num(r.get("strokeWidth"), 0.0)), font=font,
@@ -1239,11 +1304,12 @@ def validate_spec(spec):
     return dict(issues=issues, skip=skip, total=len(asserts), unchecked=unchecked)
 
 
-def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None, skip=()):
+def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None, skip=(), unverified=()):
     """硬规则 + spec 里的逐图断言。返回 (issues, info)。
     sev: error 必须修；warn 逐条判断；info 只报数，供评审参考。不打总分——分数会把不同性质的问题混成一个数。
     pixels：浏览器模式下每条文字的墨迹统计（text_pixels()），有时对比度 / outside / 压花纹按像素定，包围盒只做预筛。
-    skip：validate_spec 判定没法查的断言序号；info.unchecked 记下每条没查的断言和原因，表头要如实报。"""
+    skip：validate_spec 判定没法查的断言序号；info.unchecked 记下每条没查的断言和原因，表头要如实报。
+    unverified：measure() 报回来的算不准的裁剪（W_CLIP_UNCHECKED）。"""
     spec = spec or {}
     rules = dict(DEFAULT_RULES)
     rules.update(spec.get("rules") or {})
@@ -1259,6 +1325,9 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
 
     for u in unseen:
         add("warn", "W_UNSEEN", "静态解析看不懂：%s（结论可能不准，装个浏览器可消除）" % u)
+    for u in unverified:
+        add("warn", "W_CLIP_UNCHECKED", "裁剪 %s（在 %s 上）不是算得准的形状：%d 个元素的可见范围没有计入——越界、边距、相交的结论可能偏严" % (
+            u.get("clip"), u.get("owner"), u.get("n")), None)
 
     bleed = set()
     for sel in rules.get("bleed") or []:              # 故意出血的元素（满版画面等）：豁免越界与边距，连同其内部的所有图元
@@ -1276,7 +1345,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
         return e["bbox"]
 
     for e in fg:
-        if e["key"] in bleed or e.get("is_band"):
+        if e["key"] in bleed or e.get("is_band") or e.get("hidden"):
             continue
         x0, y0, x1, y1 = fit(e)
         if x0 < -0.5 or y0 < -0.5 or x1 > W + 0.5 or y1 > H + 0.5:
@@ -1286,6 +1355,10 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
 
     texts = [e for e in fg if e["tag"] == "text"]
     order = {e["key"]: n for n, e in enumerate(fg)}    # 绘制顺序：越靠后越在上面
+    for e in texts:
+        if e.get("hidden"):
+            add("warn", "W_CLIP_HIDDEN", "「%s」被裁剪完全遮住，看不见" % _t(e), e["key"])
+    texts = [e for e in texts if not e.get("hidden")]
     for i, a in enumerate(texts):
         for b in texts[i + 1:]:
             ov = inter(a["bbox"], b["bbox"])
@@ -1338,12 +1411,16 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
             elif px < 10:
                 add("warn", "W_SMALL_AT_USE", "「%s」缩到 %s×%s 时只有 %.1fpx" % (_t(e), size[0], size[1], px), e["key"])
 
+    hidden_shapes = [e["key"] for e in fg if e["tag"] != "text" and e.get("hidden")]
+    if hidden_shapes:
+        add("info", "I_CLIP_HIDDEN", "%d 个图元被裁剪完全遮住：%s%s" % (len(hidden_shapes), " ".join(hidden_shapes[:6]),
+                                                            " …" if len(hidden_shapes) > 6 else ""), None)
     shapes = [e for e in fg if e["tag"] != "text" and not e.get("is_band")]     # 色带是背景，不计入图元与调色板
     bands = [e for e in fg if e.get("is_band")]
     info["bands"] = [R.rgb_to_hex(composite(e["fill"], bg, e["alpha"])) for e in bands]
     cols = {}
     for e in shapes:
-        if e["fill"]:
+        if e["fill"] and not e.get("hidden"):
             cols.setdefault(tuple(e["fill"]), e["key"])
     if len(cols) > rules["max_colors"]:
         add("warn", "W_PALETTE", "用了 %d 种填充色，超过上限 %d：%s" % (len(cols), rules["max_colors"], " ".join(R.rgb_to_hex(c) for c in cols)), None)
