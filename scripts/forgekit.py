@@ -1404,13 +1404,8 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
     texts = [e for e in texts if not e.get("hidden")]
     for i, a in enumerate(texts):
         for b in texts[i + 1:]:
-            pa, pb = pixels.get(a["key"]) or {}, pixels.get(b["key"]) or {}
-            if pa.get("ink") and pb.get("ink"):            # 像素层：墨迹框相交就是真撞上，不需要"半个字高"的补丁
-                ba, bb = pa["box"], pb["box"]
-                ov, small = inter(ba, bb), min(area(ba), area(bb)) or 1.0
-                if ov > 0.10 * small:
-                    add("error", "E_TEXT_OVERLAP", "文字「%s」与「%s」的墨迹重叠 %.0f%%" % (_t(a), _t(b), 100 * ov / small), [a["key"], b["key"]])
-                continue
+            # 这里仍按排版盒判。试过改用像素层的墨迹框，在模板海报的两行紧排标题上误报 20%：
+            # 一条文字的排版盒里会伸进相邻行的字顶，"原图减去文字图"分不清是谁的墨迹。等 F9（按基线逐行取墨迹）再改。
             ov = inter(a["bbox"], b["bbox"])
             small = min(area(a["bbox"]), area(b["bbox"])) or 1.0
             oy = min(a["bbox"][3], b["bbox"][3]) - max(a["bbox"][1], b["bbox"][1])       # 纵向交叠
