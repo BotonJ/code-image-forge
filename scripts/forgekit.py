@@ -1023,16 +1023,20 @@ def normalize(data, source):
 
 
 def mark_background(els, W, H, fallback=(255, 255, 255)):
-    """满版底色不算"元素"；返回背景色。"""
+    """满版底色不算"元素"；返回背景色。
+    贴边通栏（横向或纵向贯通到两边的 rect）单独记 is_band：它豁免越界与边距，但仍留在元素表里——
+    色带上的字要按色带的颜色算对比度，整个剔掉反而出假错。"""
     bg = fallback
     for e in els:
         x0, y0, x1, y1 = e["bbox"]
         if e["tag"] not in ("text", "g") and e["fill"] and (x1 - x0) * (y1 - y0) >= 0.90 * W * H \
                 and x0 <= 0.02 * W and y0 <= 0.02 * H and x1 >= 0.98 * W and y1 >= 0.98 * H:
-            e["is_bg"] = True
+            e["is_bg"], e["is_band"] = True, False
             bg = composite(e["fill"], bg, e["alpha"])
         else:
             e.setdefault("is_bg", False)
+            e["is_band"] = bool(e["tag"] == "rect" and e["fill"] and e["alpha"] > 0 and
+                                ((x0 <= 0.02 * W and x1 >= 0.98 * W) or (y0 <= 0.02 * H and y1 >= 0.98 * H)))
     return bg
 
 
@@ -1042,6 +1046,25 @@ def area(b):
 
 def inter(a, b):
     return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def art_overlap(tb, o):
+    """文字框 tb 与图元 o 的"画面"相交的面积。无填充的矩形框（边框）只有边带是画面，
+    内部是空的——不能因为框住了文字就算相交。"""
+    box = o["bbox"]
+    if o["tag"] == "rect" and not o["fill"] and o["sw"] > 0:
+        t = o["sw"] / 2.0 + 0.5
+        inner = [box[0] + t, box[1] + t, box[2] - t, box[3] - t]
+        return max(0.0, inter(tb, box) - (inter(tb, inner) if inner[2] > inner[0] and inner[3] > inner[1] else 0.0))
+    return inter(tb, box)
+
+
+def ink_box(e):
+    """包围盒路径下估的墨迹范围：文字框是字体的整行高（约 1.3–1.45em），墨迹只占中间。
+    上下各收 15% 再做相交测试。这是等 F9（measureText 的 actualBoundingBox）落地前的权宜办法。"""
+    x0, y0, x1, y1 = e["bbox"]
+    dy = 0.15 * (y1 - y0)
+    return [x0, y0 + dy, x1, y1 - dy]
 
 
 def inside(a, b, tol=0.5):
@@ -1253,7 +1276,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
         return e["bbox"]
 
     for e in fg:
-        if e["key"] in bleed:
+        if e["key"] in bleed or e.get("is_band"):
             continue
         x0, y0, x1, y1 = fit(e)
         if x0 < -0.5 or y0 < -0.5 or x1 > W + 0.5 or y1 > H + 0.5:
@@ -1293,14 +1316,19 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
             add(sev, code, "「%s」伸出了 %s（%.0f%% 在外面）%s" % (_t(e), container["key"], out, spilled), e["key"])
         if e["alpha"] < 0.6:
             add("warn", "W_TEXT_ALPHA", "「%s」不透明度只有 %.0f%%" % (_t(e), 100 * e["alpha"]), e["key"])
+        cands = []
+        tb = (pixels.get(e["key"]) or {}).get("box") or ink_box(e)    # 有像素层用实测墨迹框，没有就用收过的字框
         for o in fg:
-            if o["tag"] == "text" or o is container or o.get("is_bg"):
+            if o["tag"] == "text" or o is container or o.get("is_bg") or o.get("is_band"):
                 continue
             if container is not None and order[o["key"]] < order[container["key"]]:
                 continue                               # 在面板下面，被不透明面板挡住，不算压在文字上
-            if inter(e["bbox"], o["bbox"]) > 0.05 * (area(e["bbox"]) or 1):
-                add("info", "I_TEXT_OVER_ART", "「%s」与图元 %s 的包围盒相交——是否压在花纹上要用 collide() 看像素" % (_t(e), o["key"]), [e["key"], o["key"]])
-                break
+            if art_overlap(tb, o) > 0.05 * (area(tb) or 1):
+                cands.append(o["key"])
+        e["art_cands"] = cands                         # 像素层（F3）拿它当预筛；没有像素层时按包围盒报
+        if cands and e["key"] not in pixels:
+            add("info", "I_TEXT_OVER_ART", "「%s」的包围盒与 %d 个图元相交（%s）——是否压在花纹上要用 collide() 看像素" % (
+                _t(e), len(cands), " ".join(cands[:8]) + (" …" if len(cands) > 8 else "")), [e["key"]] + cands)
         use = (spec.get("use") or {}).get("must_work_at") or []
         for size in use:
             k = min(float(size[0]) / W, float(size[1]) / H)
@@ -1310,7 +1338,9 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
             elif px < 10:
                 add("warn", "W_SMALL_AT_USE", "「%s」缩到 %s×%s 时只有 %.1fpx" % (_t(e), size[0], size[1], px), e["key"])
 
-    shapes = [e for e in fg if e["tag"] != "text"]
+    shapes = [e for e in fg if e["tag"] != "text" and not e.get("is_band")]     # 色带是背景，不计入图元与调色板
+    bands = [e for e in fg if e.get("is_band")]
+    info["bands"] = [R.rgb_to_hex(composite(e["fill"], bg, e["alpha"])) for e in bands]
     cols = {}
     for e in shapes:
         if e["fill"]:

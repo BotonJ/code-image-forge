@@ -197,7 +197,7 @@ def print_info(info):
         parts.append("图元 %d 个%s" % (info["shape_count"], "，" + info["reuse"] if info.get("reuse") else ""))
     if info.get("palette"):
         parts.append("填充色 " + info["palette"])
-    parts.append("背景 %s" % info.get("bg", ""))
+    parts.append("背景 %s%s" % (info.get("bg", ""), "；色带 " + " ".join(info["bands"]) if info.get("bands") else ""))
     say("侧写：" + "；".join(parts))
 
 
