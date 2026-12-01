@@ -59,10 +59,11 @@ A、B1、B2 的区别只在"怎么看"，其余步骤完全相同。细节见 `r
 ```
 
 - `use.must_work_at`：图必须在哪些尺寸下仍然成立（缩略图、16px 图标）。
-- `assert`：**与生成器一起写的逐图断言**。类型：`inside` `outside` `gap` `align` `order` `size_min` `count` `font_min` `font_max` `stroke_in` `pair_gap`。
-  选择器：`#id` · `g:组id` · `.class` · `text` · `rect` · `*` · 裸 id。
+- `assert`：**与生成器一起写的逐图断言**。类型：`inside` `outside` `gap` `inset` `align` `order` `size_min` `count` `font_min` `font_max` `stroke_in` `pair_gap`。
+  选择器：`#id` · `g:组id` · `.class` · `text` · `rect` · `*` · 裸 id。每种类型的参数见 `references/loop.md`。
 - `forbid`：写不成断言的要求放这里，交给评审者判断。
-- 写不进 `use` / `assert` / `forbid` 的要求，这个技能接不了——先把它问清楚。
+- 写不进 `use` / `assert` / `forbid` 的要求，这个技能接不了——先把它问清楚。写进 `assert` 但验证器不认的东西
+  （键名、类型、参数写错）会直接报错并算进表头的「没查」——那条要求等于没提，改 spec，不要绕过去。
 
 ## 3. 写生成器（短程序）
 
@@ -98,7 +99,7 @@ forge view out/a.png --ids                 # 标出每个元素的序号与包�
 forge view out/a.png --crop 64,960,1136,1480 --zoom 2     # 局部放大：文字是否在容器里、是否压花纹
 forge view out/a.png --thumb 300x400       # 按使用尺寸看：还读得出标题吗
 # B1 看不见图，有浏览器
-forge check  out/a.svg --spec spec.json    # 硬规则 + 断言。几何是浏览器实测的，每条问题带元素 id
+forge check  out/a.svg --spec spec.json    # 硬规则 + 断言。几何是浏览器实测的，有浏览器时自带像素层；先看表头确认断言查了几条
 forge ascii  out/a.svg                     # 字符画：重量分布、文字落在哪、哪里是空的
 forge collide out/a.svg                    # 文字背后是不是花纹（像素级）
 forge stats  out/a.png --diff 上一版.png   # 分区墨量；这一刀改到了哪里
@@ -152,7 +153,7 @@ SVG 用真正的 `<text>`、固定 `viewBox`，交付后仍能在 Illustrator / 
 | 正文对比度 | ≥ 4.5:1，大字（≥ 24px）≥ 3:1 | WCAG AA |
 | 安全边距 | ≥ 4% 短边；故意出血的元素在 `rules.bleed` 里豁免 | 印切与裁切 |
 | 填充色 | ≤ 5 种 | 超过必脏 |
-| 图元数 | ≤ 80 | 合并成 path 或删 |
+| 图元数 | ≤ 300，文件 ≤ 256 KB | 只拦"逐点成元素"的失控；体积大多半是坐标小数位太多或嵌了位图 |
 | 最小字号 | 12px；另按 `must_work_at` 换算，缩到使用尺寸不足 7px 报错 | 可读性 |
 | 文字重叠 | 纵向交叠 > 半个字高才算 | 字体行高约 1.3em，紧排标题天然相交 |
 
@@ -177,7 +178,7 @@ SVG 用真正的 `<text>`、固定 `viewBox`，交付后仍能在 Illustrator / 
 
 | 文件 | 作用 |
 |---|---|
-| `scripts/forge.py` | 唯一入口：doctor / init / render / measure / check / table / ascii / view / stats / collide / isolate / brief / sheet / tiletest / log / status / snapshot |
+| `scripts/forge.py` | 唯一入口：doctor / init / render / measure / check / table / ascii / view / stats / collide / isolate / brief / sheet / tiletest / log / status / snapshot。`--selftest` 是验证器的回归自检，改过 `forge.py` / `forgekit.py` 就跑 |
 | `scripts/recipes.py` | 生成积木：配色、字阶、二维噪声与 fBm、等值线、散布、Truchet、点阵场、L-system、圆文法、SVG 构件。`python recipes.py --selftest` |
 | `scripts/forgekit.py` | 引擎：位图、渲染、浏览器测量、静态解析、规则、图像分析 |
 | `references/loop.md` | 闭环详解：两条观察路径、评审表与协议、停止规则、补丁协议、成批出图 |

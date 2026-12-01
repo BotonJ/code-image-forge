@@ -42,7 +42,7 @@ forge view out/a.png --ids                 # 第 4 步才用，前三次先裸�
 
 | 步骤 | 命令 | 回答什么 |
 |---|---|---|
-| 1 | `forge check out/a.svg --spec spec.json` | 哪些硬规则被破了？每条带元素 id 和数值 |
+| 1 | `forge check out/a.svg --spec spec.json` | 哪些硬规则被破了？每条带元素 id 和数值。先看表头 `spec：` 一栏确认断言查了几条 |
 | 2 | `forge collide out/a.svg` | 文字背后是不是花纹？与花纹色的对比是多少？ |
 | 3 | `forge ascii out/a.svg --cols 72` | 重量分布如何？文字落在画面哪个位置？哪里大片空白？ |
 | 4 | `forge stats out/a.png [--diff 上一版.png]` | 九宫格墨量是否一头沉？这一刀改到了哪里？ |
@@ -88,21 +88,53 @@ forge table out/a.svg --static
 
 | 代码 | 级别 | 含义 |
 |---|---|---|
-| `E_OUT` | 错误 | 越出画布 |
+| `E_OUT` | 错误 | 越出画布（被祖先的矩形裁剪裁掉的部分不算；贴边通栏的底色不算） |
 | `W_MARGIN` | 警告 | 进入安全边距（`rules.bleed` 里的元素豁免） |
 | `E_TEXT_OVERLAP` | 错误 | 两段文字重叠（纵向交叠超过半个字高） |
-| `E_TEXT_SPILL` / `W_TEXT_SPILL` | 错误 / 警告 | 文字伸出了它的容器（> 15% / ≤ 15%） |
-| `E_CONTRAST` | 错误 | 与背后颜色对比不足 |
+| `E_TEXT_SPILL` / `W_TEXT_SPILL` | 错误 / 警告 | 文字伸出了它的容器：墨迹跨在几种底色上（> 15% / ≤ 15%） |
+| `E_CONTRAST` | 错误 | 与背后颜色对比不足（按墨迹下实际的颜色算；与背后同色时写明"看不见"） |
+| `W_TEXT_INVISIBLE` | 警告 | 文字在渲染图里看不见：被后画的图元盖住了 |
 | `E_TINY_AT_USE` / `W_SMALL_AT_USE` | 错误 / 警告 | 缩到使用尺寸后字太小 |
 | `W_SMALL_FONT` `W_TEXT_ALPHA` `W_TEXT_FILL` | 警告 | 字号过小、不透明度低、颜色无法确定 |
-| `I_TEXT_OVER_ART` | 提示 | 文字与某个图元的包围盒相交 → 用 `collide` 看像素 |
-| `W_PALETTE` `W_COUNT` | 警告 | 填充色过多、图元过多 |
+| `I_TEXT_OVER_ART` | 提示 | 文字的墨迹压在花纹上（带占比、颜色与同色的候选图元）→ `collide` 看具体颜色 |
+| `W_PALETTE` `W_COUNT` `W_BYTES` | 警告 | 填充色过多、图元过多、文件过大 |
 | `W_UNSEEN` | 警告 | 静态解析看不懂的构造 |
-| `E_ASSERT_*` | 错误 | `spec.assert` 里的断言不成立 |
+| `W_CLIP_UNCHECKED` | 警告 | 裁剪不是单个矩形（圆、多边形、多个形状），这些元素的可见范围没有计入 |
+| `W_CLIP_HIDDEN` / `I_CLIP_HIDDEN` | 警告 / 提示 | 文字 / 图元被裁剪完全遮住 |
+| `W_NO_PIXELS` | 警告 | 浏览器模式下像素层没做成，对比度等是按包围盒估计的 |
+| `E_SPEC` `E_ASSERT_SPEC` | 错误 | spec 里有验证器不认的东西：顶层键写错（`assertions` 应为 `assert`）、断言类型或参数不认识。**这条要求没有被查** |
+| `W_SPEC` `I_SPEC` | 警告 / 提示 | `rules` / `canvas` 里没被读取的键 / 纯说明性的未知顶层键 |
+| `E_ASSERT_*` | 错误 | `spec.assert` 里的断言不成立（`E_ASSERT_INSET` 是带内边距的包含） |
 | `I_ASSERT_ABSENT` | 提示 | 断言的对象不存在（确认 id 没写错） |
 
 **error 必须清零。warn 逐条判断是否接受，并在 `forge log --note` 里写下理由。**
-输出末尾的"侧写"是给评审用的客观量（最大文字占比、字号阶梯、尺寸种类数），不是分数。
+输出末尾的"侧写"是给评审用的客观量（最宽文字、最大字号、字号阶梯、尺寸种类数），不是分数。
+
+断言的参数（`a` 都可选，默认 `*`；`b` 默认是画布，可以写 `canvas` / `safe` / 选择器）：
+
+| 类型 | 必需 | 可选 | 含义 |
+|---|---|---|---|
+| `inside` | — | `b` `tol` | a 完整落在 b 内 |
+| `outside` | — | `b` `tol` | a 不碰 b（文字按墨迹像素判；`tol` 是允许的重叠像素数，默认另留 4px 抗锯齿） |
+| `gap` | `min` | `b` | a 与 b 的间距 ≥ min。a 在 b 里面时 gap 恒为 0，那不是间距问题 |
+| `inset` | `min` | `b` `sides` `tol` | a 在 b 里面，且距 b 的边 ≥ min；`sides` 默认四边，可写 `["bottom"]` |
+| `align` | — | `b` `edge` `tol` | a 与 b 的 `left` / `center` / `right` / `top` / `middle` / `bottom` 边对齐 |
+| `order` | — | `b` `dir` | a 在 b 的 `above` / `below` / `left-of` / `right-of` |
+| `size_min` | `min_w` `min_h` 至少一个 | — | a 的宽 / 高不小于下限 |
+| `count` | `min` `max` `n` 至少一个 | — | a 的数量在区间内 / 等于 n |
+| `font_min` / `font_max` | `min` / `max` | — | a 的字号范围 |
+| `stroke_in` | `values` | — | a 的线宽取自给定的值 |
+| `pair_gap` | `min` | `b` | 逐对（id 第一个连字符后的部分相同）间距 ≥ min |
+
+每条断言可以带 `why` / `note` 之类的说明字段，不参与检查。写错类型或参数会报 `E_ASSERT_SPEC`，那条断言不会被悄悄放过。
+
+表头的 `spec：` 一栏写的是**断言查了几条**，不只是"有没有"。写了却没查的（类型不认识、参数不对、对象不存在）会算进"没查"，
+硬规则之外什么都没查时它会直说。**不要把"错误 0"当成"断言都过了"——先看这一栏。**
+
+**像素层**（几何来源显示"浏览器实测+像素"时）：`check` 自己渲染"原图 / 去掉文字 / 去掉文字再去某个图元"几个版本，
+逐条文字看墨迹下面实际是什么颜色。包围盒会说谎——稀疏的大 path、斜线、圆，框里大部分是空的——所以对比度、
+压花纹、伸出容器、`outside` 断言都按像素定，包围盒只用来列候选。没有浏览器时（静态模式）这些仍按包围盒估计。
+已知局限：排得很紧的多行文字，一行排版盒里会伸进相邻行的字顶，墨迹归属可能串到相邻行（`outside` 偶尔多报一条）。
 
 ### 2.2 评审者不等于生成者
 
