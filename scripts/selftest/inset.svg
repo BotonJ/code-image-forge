@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <rect id="bg" x="0" y="0" width="400" height="200" fill="#ffffff"/>
+  <rect id="panel" x="40" y="40" width="320" height="120" fill="#eef2f7"/>
+  <text id="t-top" x="56" y="72" font-size="16" fill="#111111">标题</text>
+  <text id="t-last" x="56" y="136" font-size="16" fill="#333333">末行</text>
+</svg>

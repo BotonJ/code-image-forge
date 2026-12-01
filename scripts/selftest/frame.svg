@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <rect id="bg" x="0" y="0" width="400" height="200" fill="#ffffff"/>
+  <rect id="frame" x="8" y="8" width="384" height="184" fill="none" stroke="#b0b0b0" stroke-width="2"/>
+  <line id="link" x1="20" y1="70" x2="380" y2="70" stroke="#b0b0b0" stroke-width="2"/>
+  <text id="t-1" x="40" y="80" font-size="28" fill="#111111">Line test</text>
+  <text id="t-2" x="40" y="150" font-size="28" fill="#111111">Second line</text>
+</svg>

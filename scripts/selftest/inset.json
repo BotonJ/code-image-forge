@@ -1,0 +1,7 @@
+{
+  "assert": [
+    {"type": "gap", "a": "t-last", "b": "panel", "min": 12, "why": "误用：想表达的是「带内边距的包含」"},
+    {"type": "inset", "a": "t-last", "b": "panel", "min": 12, "sides": ["bottom"], "why": "这条成立"},
+    {"type": "inset", "a": "t-top", "b": "panel", "min": 20, "sides": ["top"], "why": "这条不成立"}
+  ]
+}

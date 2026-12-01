@@ -29,11 +29,16 @@ forge.py — 代码生图的闭环工具箱：渲染 / 测量 / 校验 / 观察 
     python scripts/forge.py snapshot out/a.svg out/a.png        # 存为当前最佳
     python scripts/forge.py status
 
-退出码：check 发现 error 时返回 1；渲染器缺失或输入有误返回 2；其余 0。
+    改过验证器之后：
+    python scripts/forge.py --selftest                         # 回归：scripts/selftest/ 的样本逐个过 check
+
+退出码：check 发现 error 时返回 1；渲染器缺失或输入有误返回 2；selftest 有失败返回 1；其余 0。
 """
 import argparse
+import contextlib
 import datetime
 import glob
+import io
 import json
 import math
 import os
@@ -698,8 +703,146 @@ def cmd_snapshot(a):
     return 0
 
 
+# ------------------------------------------------------------------ selftest
+# 回归用例。每个样本只复现一类缺陷，放在 scripts/selftest/；期望写在下面的表里，不写进样本。
+# b=True 的用例要浏览器（裁剪、像素层）；没有浏览器时报「跳过」，不计入通过。
+class _Result:
+    def __init__(self, code, issues, info, out):
+        self.code, self.issues, self.info, self.out = code, issues, info, out
+
+    def has(self, code, sub=None):
+        return [i for i in self.issues if i["code"] == code and (sub is None or sub in _itext(i))]
+
+
+def _itext(i):
+    el = i.get("el")
+    return i["msg"] + " " + (", ".join(el) if isinstance(el, list) else (el or ""))
+
+
+def _self_check(svg, spec=None, static=False):
+    """在进程内跑一次 check，拿回退出码、问题列表、侧写与标准输出。"""
+    d = tempfile.mkdtemp(prefix="forge-selftest-")
+    js = os.path.join(d, "out.json")
+    argv = ["check", svg, "--json", js] + (["--spec", spec] if spec else []) + (["--static"] if static else [])
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        try:
+            code = main(argv)
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 2
+    issues, info = [], {}
+    if os.path.isfile(js):
+        with open(js, encoding="utf-8") as f:
+            data = json.load(f)
+        issues, info = data["issues"], data.get("info") or {}
+    shutil.rmtree(d, ignore_errors=True)
+    return _Result(code, issues, info, buf.getvalue())
+
+
+def _self_cases():
+    T = os.path.join(HERE, "selftest")
+
+    def quiet(r):
+        return [] if not r.issues else ["干净样本报了 %d 条：%s" % (len(r.issues), " ".join(i["code"] for i in r.issues))]
+
+    def defaults(r):
+        got = (K.DEFAULT_RULES.get("max_bytes"), K.DEFAULT_RULES.get("max_elements"))
+        return [] if got == (256 * 1024, 300) else ["默认上限是 %s / %s" % got]
+
+    def both(r):
+        ok = (r.info.get("largest_font") or {}).get("key") == "t-num" and (r.info.get("widest") or {}).get("key") == "t-title"
+        return [] if ok else ["侧写：%s" % {k: r.info.get(k) for k in ("largest_font", "widest")}]
+
+    C = []
+
+    def add(tag, name, svg, spec=None, b=False, static=False, **kw):
+        C.append(dict(tag=tag, name=name, svg=os.path.join(T, svg), spec=os.path.join(T, spec) if spec else None,
+                      b=b, also_static=static, **kw))
+
+    add("对照", "正常样本、不带 spec：零问题", "clean.svg", exit=0, static=True, checks=[quiet])
+    add("对照", "正常样本、合法 spec（含 asset / budget / why / note 说明字段）：零问题", "clean.svg", "spec-ok.json",
+        exit=0, static=True, checks=[quiet])
+    add("F1", "非法 XML 必须退出 2", "bad-xml.svg", exit=2)
+    add("F2", "assertions（应为 assert）加未知类型：明说没识别、没查", "clean.svg", "spec-foreign.json", static=True,
+        want=[("E_SPEC", "assertions")], want_out=["没查 2"], never_out=["✓ 没有发现问题"])
+    add("F2", "size_min 写了 min：明说参数不对", "clean.svg", "spec-vacuous.json", static=True, want=[("E_ASSERT_SPEC", "min")])
+    add("F2", "没有 assert 的 spec：明说硬规则之外什么都没查", "clean.svg", "spec-bare.json", static=True, want_out=["什么都没查"])
+    add("F3", "稀疏合并 path 的包围盒不算实色底", "sparse-merged.svg", "sparse-merged.json", b=True,
+        never=["E_CONTRAST", "E_ASSERT_OUTSIDE", "I_TEXT_OVER_ART"])
+    add("F3", "文字真压在合并 path 的实心部分：必须报", "sparse-merged-bad.svg", "sparse-merged-bad.json", b=True,
+        want=["E_CONTRAST", "E_ASSERT_OUTSIDE"])
+    add("F4", "被矩形 clipPath 裁住的部分不算越界", "clip-group.svg", b=True, never=["E_OUT", "W_MARGIN", "W_CLIP_UNCHECKED"])
+    add("F4", "裁剪框自己也出了画布：仍要报越界", "clip-outside.svg", b=True, want=[("E_OUT", "sun")])
+    add("F4", "非矩形裁剪记为未检查", "clip-complex.svg", b=True, want=["W_CLIP_UNCHECKED"])
+    add("F5", "贴边通栏算背景：不报边距，色带上的字按色带算对比度", "two-tone.svg", static=True,
+        never=["W_MARGIN", "E_OUT", ("E_CONTRAST", "t-sky"), ("E_CONTRAST", "t-ground")], want=[("E_CONTRAST", "t-bad")])
+    add("F5", "无填充的边框不算压文字；连线穿字要报，候选是连线不是边框", "frame.svg", static=True,
+        count=[("I_TEXT_OVER_ART", 1)], want=[("I_TEXT_OVER_ART", "link")], never=[("I_TEXT_OVER_ART", "frame"), "E_CONTRAST"])
+    add("F6", "gap 表达不了包含：提示改用 inset；inset 本身能查、也能报", "inset.svg", "inset.json", static=True,
+        want=[("E_ASSERT_GAP", "inset"), ("E_ASSERT_INSET", "t-top")], never=[("E_ASSERT_INSET", "t-last")])
+    add("F7", "文件字节数与图元数各有一条上限", "many.svg", "many.json", static=True, want=["W_BYTES", "W_COUNT"])
+    add("F7", "默认上限：256 KB / 300 个图元", "clean.svg", checks=[defaults])
+    add("F8", "侧写同时报最大字号与最宽文字", "profile.svg", want_out=["t-num", "t-title"], checks=[both])
+    return C
+
+
+def _judge(c, r):
+    bad = []
+    for group, verb in (("want", "没有报"), ("never", "不该报")):
+        for w in c.get(group, []):
+            code, sub = (w, None) if isinstance(w, str) else w
+            hits = r.has(code, sub)
+            if (verb == "没有报") != bool(hits):
+                bad.append("%s %s%s%s" % (verb, code, "（%s）" % sub if sub else "", "：" + hits[0]["msg"][:70] if hits else ""))
+    if "exit" in c and r.code != c["exit"]:
+        bad.append("退出码 %s，应为 %s" % (r.code, c["exit"]))
+    for s in c.get("want_out", []):
+        if s not in r.out:
+            bad.append("输出里没有「%s」" % s)
+    for s in c.get("never_out", []):
+        if s in r.out:
+            bad.append("输出里不该有「%s」" % s)
+    for code, n in c.get("count", []):
+        if len(r.has(code)) != n:
+            bad.append("%s 报了 %d 条，应为 %d" % (code, len(r.has(code)), n))
+    for fn in c.get("checks", []):
+        bad += fn(r) or []
+    return bad
+
+
+def cmd_selftest(a):
+    browser = K.find_browser() is not None
+    cases, fails, skipped, ran, t0 = _self_cases(), [], 0, 0, datetime.datetime.now()
+    for c in cases:
+        if c["b"] and not browser:
+            skipped += 1
+            say("– 跳过（需要浏览器）  %s" % c["name"])
+            continue
+        for static in ([False, True] if c["also_static"] else [False]):
+            ran += 1
+            r = _self_check(c["svg"], c["spec"], static)
+            bad = _judge(c, r)
+            label = "%s  %s%s" % (c["tag"], c["name"], "（静态）" if static else "")
+            if bad:
+                fails.append(label)
+                say("✗ %s" % label)
+                for b in bad:
+                    say("      %s" % b)
+            else:
+                say("✓ %s" % label)
+    say("-" * 72)
+    say("自检：通过 %d，失败 %d，跳过 %d（需要浏览器）   用时 %.0fs" % (ran - len(fails), len(fails), skipped,
+                                                    (datetime.datetime.now() - t0).total_seconds()))
+    if fails:
+        say("改验证器之后先让这里全绿，再动别的。每条失败都对应 scripts/selftest/ 里的一个样本。")
+    return 1 if fails else 0
+
+
 # ------------------------------------------------------------------ 入口
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--selftest" in argv:
+        return cmd_selftest(None)
     ap = argparse.ArgumentParser(prog="forge.py", description="代码生图的闭环工具箱")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("doctor", help="检查环境，给出观察路径建议")
@@ -805,6 +948,8 @@ def main(argv=None):
     s.add_argument("files", nargs="+")
     s.add_argument("--dir", default=".")
     s.set_defaults(fn=cmd_snapshot)
+    s = sub.add_parser("selftest", help="回归自检：scripts/selftest/ 的样本逐个过 check")
+    s.set_defaults(fn=cmd_selftest)
 
     a = ap.parse_args(argv)
     for p in ("svg", "src", "png"):

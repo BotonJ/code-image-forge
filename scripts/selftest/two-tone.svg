@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <rect id="bg-sky" x="0" y="0" width="400" height="100" fill="#111111"/>
+  <rect id="bg-ground" x="0" y="100" width="400" height="100" fill="#1d4ed8"/>
+  <text id="t-sky" x="40" y="60" font-size="28" fill="#ffffff">上半</text>
+  <text id="t-ground" x="40" y="160" font-size="28" fill="#ffffff">下半</text>
+  <text id="t-bad" x="250" y="60" font-size="28" fill="#333333">看不清</text>
+</svg>

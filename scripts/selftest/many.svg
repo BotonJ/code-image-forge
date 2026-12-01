@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <rect id="bg" x="0" y="0" width="400" height="200" fill="#ffffff"/>
+  <circle id="c0" cx="40" cy="30" r="4" fill="#1d4ed8"/><circle id="c1" cx="85" cy="30" r="4" fill="#1d4ed8"/>
+  <circle id="c2" cx="130" cy="30" r="4" fill="#1d4ed8"/><circle id="c3" cx="175" cy="30" r="4" fill="#1d4ed8"/>
+  <circle id="c4" cx="220" cy="30" r="4" fill="#1d4ed8"/><circle id="c5" cx="265" cy="30" r="4" fill="#1d4ed8"/>
+  <circle id="c6" cx="310" cy="30" r="4" fill="#1d4ed8"/><circle id="c7" cx="355" cy="30" r="4" fill="#1d4ed8"/>
+  <circle id="c8" cx="40" cy="65" r="4" fill="#1d4ed8"/><circle id="c9" cx="85" cy="65" r="4" fill="#1d4ed8"/>
+  <circle id="c10" cx="130" cy="65" r="4" fill="#1d4ed8"/><circle id="c11" cx="175" cy="65" r="4" fill="#1d4ed8"/>
+  <circle id="c12" cx="220" cy="65" r="4" fill="#1d4ed8"/><circle id="c13" cx="265" cy="65" r="4" fill="#1d4ed8"/>
+  <circle id="c14" cx="310" cy="65" r="4" fill="#1d4ed8"/><circle id="c15" cx="355" cy="65" r="4" fill="#1d4ed8"/>
+  <circle id="c16" cx="40" cy="100" r="4" fill="#1d4ed8"/><circle id="c17" cx="85" cy="100" r="4" fill="#1d4ed8"/>
+  <circle id="c18" cx="130" cy="100" r="4" fill="#1d4ed8"/><circle id="c19" cx="175" cy="100" r="4" fill="#1d4ed8"/>
+  <circle id="c20" cx="220" cy="100" r="4" fill="#1d4ed8"/><circle id="c21" cx="265" cy="100" r="4" fill="#1d4ed8"/>
+  <circle id="c22" cx="310" cy="100" r="4" fill="#1d4ed8"/><circle id="c23" cx="355" cy="100" r="4" fill="#1d4ed8"/>
+  <circle id="c24" cx="40" cy="135" r="4" fill="#1d4ed8"/><circle id="c25" cx="85" cy="135" r="4" fill="#1d4ed8"/>
+  <circle id="c26" cx="130" cy="135" r="4" fill="#1d4ed8"/><circle id="c27" cx="175" cy="135" r="4" fill="#1d4ed8"/>
+  <circle id="c28" cx="220" cy="135" r="4" fill="#1d4ed8"/><circle id="c29" cx="265" cy="135" r="4" fill="#1d4ed8"/>
+  <circle id="c30" cx="310" cy="135" r="4" fill="#1d4ed8"/><circle id="c31" cx="355" cy="135" r="4" fill="#1d4ed8"/>
+  <circle id="c32" cx="40" cy="170" r="4" fill="#1d4ed8"/><circle id="c33" cx="85" cy="170" r="4" fill="#1d4ed8"/>
+  <circle id="c34" cx="130" cy="170" r="4" fill="#1d4ed8"/><circle id="c35" cx="175" cy="170" r="4" fill="#1d4ed8"/>
+  <circle id="c36" cx="220" cy="170" r="4" fill="#1d4ed8"/><circle id="c37" cx="265" cy="170" r="4" fill="#1d4ed8"/>
+  <circle id="c38" cx="310" cy="170" r="4" fill="#1d4ed8"/><circle id="c39" cx="355" cy="170" r="4" fill="#1d4ed8"/>
+</svg>

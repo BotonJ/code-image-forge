@@ -1,0 +1,3 @@
+{
+  "assert": [{"type": "size_min", "a": "text", "min": 12}]
+}

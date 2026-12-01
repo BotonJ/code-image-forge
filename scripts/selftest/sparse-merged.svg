@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <rect id="bg" x="0" y="0" width="400" height="200" fill="#ffffff"/>
+  <path id="art" fill="#1d4ed8" d="M20 20h6v6h-6z M200 20h6v6h-6z M350 20h6v6h-6z M20 170h6v6h-6z M200 175h6v6h-6z M350 170h6v6h-6z M370 100h6v6h-6z"/>
+  <text id="t-1" x="40" y="110" font-size="32" fill="#1d4ed8">稀疏合并</text>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <rect id="bg" x="0" y="0" width="400" height="300" fill="#f7f3ea"/>
+  <circle id="dot" cx="320" cy="220" r="60" fill="#e05263"/>
+  <text id="t-title" x="40" y="90" font-size="36" fill="#111111">代码即画笔</text>
+  <text id="t-sub" x="40" y="120" font-size="16" fill="#444444">一段短程序，图是它的输出</text>
+  <text id="t-foot" x="40" y="275" font-size="12" fill="#555555">页脚</text>
+</svg>

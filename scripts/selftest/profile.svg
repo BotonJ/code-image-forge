@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" width="800" height="300">
+  <rect id="bg" x="0" y="0" width="800" height="300" fill="#ffffff"/>
+  <text id="t-num" x="40" y="200" font-size="120" fill="#e05263">01</text>
+  <text id="t-title" x="180" y="200" font-size="48" fill="#111111">一个足够宽的标题文字</text>
+</svg>
