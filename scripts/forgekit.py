@@ -8,6 +8,7 @@ forgekit.py — forge.py 的引擎：位图读写、渲染、浏览器测量、�
   · 没有浏览器 → parse_static() 做近似解析，并明确报告哪些东西它看不见。
 """
 import difflib
+import importlib.util
 import json
 import math
 import os
@@ -1246,7 +1247,7 @@ ASSERT_ANY_OF = {"size_min": ("min_w", "min_h"), "count": ("min", "max", "n")}  
 ASSERT_NUM = {"min", "max", "min_w", "min_h", "tol"}
 ASSERT_ENUM = {"sides": ("left", "top", "right", "bottom"), "edge": ("left", "center", "right", "top", "middle", "bottom"),
                "dir": ("above", "below", "left-of", "right-of")}
-SPEC_TOP = {"use", "canvas", "rules", "assert", "forbid", "asset", "budget", "name", "title", "version", "notes", "description"}
+SPEC_TOP = {"use", "canvas", "rules", "assert", "forbid", "extra", "asset", "budget", "name", "title", "version", "notes", "description"}
 SPEC_NEAR = {"assertions": "assert", "asserts": "assert", "checks": "assert", "validations": "assert", "constraints": "assert",
              "uses": "use", "rule": "rules", "forbids": "forbid", "forbidden": "forbid", "canvases": "canvas"}
 
@@ -1255,15 +1256,18 @@ def _is_num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def _check_assert(a):
-    """一条断言按写的能不能查。能查返回 None；不能查返回原因。"""
+def _check_assert(a, extra=None):
+    """一条断言按写的能不能查。能查返回 None；不能查返回原因。extra 是已加载的钩子（load_extra）。"""
     if not isinstance(a, dict):
         return "断言不是对象：%r" % (a,)
     typ = a.get("type")
-    if typ not in ASSERT_TYPES:
-        close = difflib.get_close_matches(str(typ), list(ASSERT_TYPES), 2, 0.5)
+    hook = extra or {}
+    if typ not in ASSERT_TYPES and typ not in hook.get("checks", {}):
+        close = difflib.get_close_matches(str(typ), list(ASSERT_TYPES) + list(hook.get("checks", {})), 2, 0.5)
         return "没识别的类型「%s」%s——这条没查" % (typ, "（相近的：%s）" % " / ".join(close) if close else "")
-    req, opt = ASSERT_TYPES[typ]
+    req, opt = ASSERT_TYPES.get(typ) or hook["params"].get(typ) or ((), ())
+    if typ not in ASSERT_TYPES and typ not in hook["params"]:
+        return None                                        # 钩子类型没声明参数表：只认类型，不校验参数
     label = "断言「%s %s」" % (a.get("a", "*"), typ)
     unknown = [k for k in a if k not in ("type", "a") and k not in req and k not in opt and k not in ASSERT_FREE]
     if unknown:
@@ -1293,11 +1297,11 @@ def _check_assert(a):
     return None
 
 
-def validate_spec(spec):
+def validate_spec(spec, extra=None):
     """spec 校验。返回 dict(issues, skip, total, unchecked)：skip 是没法按写的查的断言序号（unchecked 带原因，
     给表头报数用），total 是断言总数。
     级别：断言查不了 → error（只有把断言写到能查，这条要求才算数）；rules / canvas 里没被读取的键 → warn；
-    纯说明性的未知顶层键 → info。"""
+    纯说明性的未知顶层键 → info。extra 是已加载的钩子：它注册的断言类型算认识。"""
     issues, skip, total, unchecked = [], set(), 0, []
     if not isinstance(spec, dict):
         return dict(issues=[dict(sev="error", code="E_SPEC", el=None, msg="spec.json 的顶层应该是对象，现在是 %s" % type(spec).__name__)],
@@ -1337,7 +1341,7 @@ def validate_spec(spec):
         add("error", "E_SPEC", "assert 应该是数组，现在是 %s" % type(asserts).__name__)
         return dict(issues=issues, skip=skip, total=total, unchecked=unchecked)
     for n, a in enumerate(asserts):
-        bad = _check_assert(a)
+        bad = _check_assert(a, extra)
         if bad:
             add("error", "E_ASSERT_SPEC", "第 %d 条，%s" % (n + 1, bad))
             skip.add(n)
@@ -1345,14 +1349,93 @@ def validate_spec(spec):
     return dict(issues=issues, skip=skip, total=len(asserts), unchecked=unchecked)
 
 
+# ------------------------------------------------------------------ --extra 钩子
+class Ctx:
+    """交给钩子函数的帮手。钩子只用这里列出来的东西——它们写进了 references/interface.md，是承诺过的接口；
+    forgekit 的其它内部函数随时会变。"""
+    def __init__(self, els, W, H, safe, pixels=None, pixels_out=None):
+        self.els, self.W, self.H, self.safe = els, W, H, safe
+        self.pixels, self.pixels_out = pixels or {}, pixels_out or {}
+        self.issues, self.pending = [], []
+
+    def add(self, sev, code, msg, el=None):
+        """报一条问题。sev 是 error / warn / info，含义与内置规则相同；code 用 E_ / W_ / I_ 开头。"""
+        self.issues.append(dict(sev=sev, code=code, msg=msg, el=el))
+
+    def not_checked(self, why):
+        """这条断言没法查（比如对象不存在）时调用：表头会把它算进「没查」，不会当成通过。"""
+        self.pending.append(why)
+
+    def select(self, sel):
+        """选择器 → 元素列表（写法与 spec 相同：#id · g:组 · .class · tag · * · 裸 id）。选不到返回 []。"""
+        return select(self.els, sel) or []
+
+    def bbox(self, sel):
+        """选择器选中元素的包围盒并集；canvas / safe 是特殊名。选不到返回 None。"""
+        if sel == "canvas":
+            return [0, 0, self.W, self.H]
+        if sel == "safe":
+            return list(self.safe)
+        hit = self.select(sel)
+        return union([e["bbox"] for e in hit]) if hit else None
+
+    def ink(self, key):
+        """某条文字的实测墨迹框（像素层才有），没有返回 None。"""
+        return (self.pixels.get(key) or {}).get("box")
+
+    inter, inside, gap, area = staticmethod(inter), staticmethod(inside), staticmethod(gap), staticmethod(area)
+
+
+def load_extra(paths):
+    """加载钩子：一个 Python 文件，给 spec 的 assert 注册新的断言类型。文件里可以有三样东西——
+      CHECKS  = {类型: 函数}                      函数 (A, bbox_b, a, ctx) → 用 ctx.add() 报问题
+      PARAMS  = {类型: (必需参数, 可选参数)}       让 validate_spec 像内置断言一样校验参数
+      METRICS = 函数(issues, info) → {指标名: 数值}   给 forge log 的前后对比加指标
+    它和 gen.py 是同一级信任：这是项目自己的代码。哪个文件加载不了、想覆盖内置类型，都记进 errors
+    （调用方报成 E_SPEC）——不悄悄跳过，那等于断言没查。"""
+    out = dict(checks={}, params={}, metrics=[], errors=[])
+    for n, path in enumerate(paths or ()):
+        tag = os.path.basename(str(path))
+        try:
+            if not os.path.isfile(path):
+                raise ValueError("找不到文件 %s" % path)
+            name = "forge_extra_%d" % n
+            spec = importlib.util.spec_from_file_location(name, path)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+            checks = getattr(module, "CHECKS", None)
+            if not isinstance(checks, dict) or not checks or not all(isinstance(k, str) and callable(v) for k, v in checks.items()):
+                raise ValueError("里面没有 CHECKS = {类型: 函数}")
+            clash = sorted(set(checks) & (set(ASSERT_TYPES) | set(out["checks"])))
+            if clash:
+                raise ValueError("类型 %s 与内置类型重名——钩子只能加新类型，不能覆盖内置的" % " / ".join(clash))
+            params = getattr(module, "PARAMS", {}) or {}
+            for k, v in params.items():
+                if k not in checks or not (isinstance(v, (tuple, list)) and len(v) == 2 and
+                                           all(isinstance(x, str) for x in list(v[0]) + list(v[1]))):
+                    raise ValueError("PARAMS 里的 %s 应该是 (必需参数, 可选参数) 两个字符串元组，并且是 CHECKS 里有的类型" % k)
+            metrics = getattr(module, "METRICS", None)
+            metrics = [] if metrics is None else ([metrics] if callable(metrics) else list(metrics))
+            if not all(callable(f) for f in metrics):
+                raise ValueError("METRICS 应该是函数或函数列表")
+            out["checks"].update(checks)
+            out["params"].update(dict((k, (tuple(v[0]), tuple(v[1]))) for k, v in params.items()))
+            out["metrics"] += metrics
+        except Exception as e:                             # 语法错、导入错、格式不对：都算这个钩子没加载
+            out["errors"].append("%s（%s）：%s" % (tag, type(e).__name__, e))
+    return out
+
+
 def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None, skip=(), unverified=(),
-              pixels_out=None):
+              pixels_out=None, extra=None):
     """硬规则 + spec 里的逐图断言。返回 (issues, info)。
     sev: error 必须修；warn 逐条判断；info 只报数，供评审参考。不打总分——分数会把不同性质的问题混成一个数。
     pixels：浏览器模式下每条文字的墨迹统计（text_pixels()），有时对比度 / 伸出容器 / 压花纹 / outside 按像素定，包围盒只做预筛。
     pixels_out：outside 断言里「文字墨迹 × B 的墨迹」的重叠像素数，按 B 的选择器分组。
     skip：validate_spec 判定没法查的断言序号；info.unchecked 记下每条没查的断言和原因，表头要如实报。
-    unverified：measure() 报回来的算不准的裁剪（W_CLIP_UNCHECKED）。"""
+    unverified：measure() 报回来的算不准的裁剪（W_CLIP_UNCHECKED）。
+    extra：已加载的 --extra 钩子（load_extra），它注册的断言类型在 assert 里照常可用。"""
     spec = spec or {}
     rules = dict(DEFAULT_RULES)
     rules.update(spec.get("rules") or {})
@@ -1362,6 +1445,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
     bg = spec.get("_bg", (255, 255, 255))
     margin = rules["margin"] * min(W, H)
     safe = [margin, margin, W - margin, H - margin]
+    ctx = Ctx(els, W, H, safe, pixels, pixels_out)
 
     def add(sev, code, msg, el=None):
         issues.append(dict(sev=sev, code=code, msg=msg, el=el))
@@ -1566,6 +1650,17 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
             A = select(els, a.get("a", "*"))
             if A is None:
                 add("error", "E_ASSERT", "断言「%s」里的选择器无法识别：%s" % (name, a.get("a")))
+                continue
+            if extra and typ in extra["checks"]:          # 钩子注册的断言类型
+                ctx.issues, ctx.pending = [], []
+                try:
+                    extra["checks"][typ](A, ctx.bbox(a["b"]) if a.get("b") else None, a, ctx)
+                except Exception as ex:                   # 钩子是别人的代码：出错要报出来，不能让 check 跟着崩
+                    add("error", "E_EXTRA", "钩子检查 %s 运行出错：%s——这条没查" % (typ, ex), None)
+                    info["unchecked"].append(dict(i=n, why="钩子出错"))
+                    continue
+                issues.extend(ctx.issues)
+                info["unchecked"].extend(dict(i=n, why=w) for w in ctx.pending)
                 continue
             if typ in ("inside", "outside", "gap", "inset", "align", "order"):
                 B = a.get("b", "canvas")

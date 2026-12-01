@@ -5,7 +5,7 @@
 def center_in(A, bbox_b, a, ctx):
     """a 的中心点落在 b 里面（内置的 inside 要求整个框都在，这个只看中心）。"""
     if bbox_b is None:                                   # b 选不到东西：这条没法查，要如实登记
-        ctx.unchecked("对象不存在")
+        ctx.not_checked("对象不存在")
         return
     for e in A:
         cx, cy = (e["bbox"][0] + e["bbox"][2]) / 2.0, (e["bbox"][1] + e["bbox"][3]) / 2.0

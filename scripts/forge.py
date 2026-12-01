@@ -86,9 +86,13 @@ def load_spec(svg_path, explicit):
         return {}
     try:
         with open(p, encoding="utf-8") as f:
-            return json.load(f)
+            spec = json.load(f)
     except Exception as e:
         fail("spec 读取失败（%s）：%s" % (p, e))
+    if not isinstance(spec, dict):
+        fail("spec 的顶层应该是对象（%s）" % p)
+    spec["_path"] = os.path.abspath(p)                    # spec 里的钩子路径相对它自己所在目录
+    return spec
 
 
 def _strict_xml(svg_path):
@@ -160,10 +164,24 @@ def pixel_pass(svg_path, g, spec):
     return K.text_pixels(g, bmps[0], bmps[1], dict(zip(targets, bmps[2:])))
 
 
-def analyze(svg_path, spec, static=False, metrics=None, want_pixels=True):
-    """check / table / brief 共用的流程：几何 → spec 校验 → 像素层（有浏览器时）→ 硬规则与断言。返回 (g, issues, info)。"""
+def _hooks(spec, extra_paths):
+    """--extra 钩子：命令行给的文件，加上 spec 里 "extra" 写的（相对 spec 所在目录）。
+    返回 (extra, 加载失败的问题)。加载失败不悄悄跳过——那等于断言没查。"""
+    paths = list(extra_paths or [])
+    xs = spec.get("extra") or []
+    base = os.path.dirname(spec.get("_path") or "")
+    for x in (xs if isinstance(xs, list) else [xs]):
+        paths.append(x if os.path.isabs(x) else os.path.join(base, x))
+    extra = K.load_extra(paths)
+    return extra, [dict(sev="error", code="E_SPEC", msg="钩子没有加载：%s" % e, el=None) for e in extra["errors"]]
+
+
+def analyze(svg_path, spec, static=False, metrics=None, want_pixels=True, extra_paths=()):
+    """check / table / brief / log 共用的流程：几何 → 钩子 → spec 校验 → 像素层（有浏览器时）→ 硬规则与断言。
+    返回 (g, issues, info)。"""
     g = geometry(svg_path, spec, static=static, metrics=metrics)
-    v = K.validate_spec(spec)
+    extra, hook_issues = _hooks(spec, extra_paths)
+    v = K.validate_spec(spec, extra)
     px, over, note = None, None, None
     if want_pixels and g["source"] == "browser":         # 包围盒会说谎：稀疏的大 path、斜线、圆。有浏览器就看像素
         if not K.find_browser():
@@ -174,13 +192,13 @@ def analyze(svg_path, spec, static=False, metrics=None, want_pixels=True):
             except Exception as e:                       # 浏览器模式却没做成像素层：必须说出来，不能悄悄退回包围盒
                 note = "像素层没做成（%s）——对比度 / 压花纹 / outside 是按包围盒估计的" % e
     issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], unverified=g.get("unverified", ()),
-                               svg_bytes=os.path.getsize(svg_path), skip=v["skip"], pixels=px, pixels_out=over)
+                               svg_bytes=os.path.getsize(svg_path), skip=v["skip"], pixels=px, pixels_out=over, extra=extra)
     if note:
         issues = [dict(sev="warn", code="W_NO_PIXELS", msg=note, el=None)] + issues
     info["assert_total"] = v["total"]
     info["unchecked"] = v["unchecked"] + info.get("unchecked", [])
     info["pixels"] = bool(px)
-    return g, v["issues"] + issues, info
+    return g, hook_issues + v["issues"] + issues, info
 
 
 def _spec_status(has_spec, info):
@@ -348,7 +366,7 @@ def cmd_measure(a):
 def cmd_check(a):
     spec = load_spec(a.svg, a.spec)
     has_spec = bool(spec)                                # 先记下：geometry() 会往 spec 里塞内部字段
-    g, issues, info = analyze(a.svg, spec, static=a.static, metrics=a.metrics)
+    g, issues, info = analyze(a.svg, spec, static=a.static, metrics=a.metrics, extra_paths=getattr(a, "extra", None))
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(dict(file=os.path.basename(a.svg), size=[g["W"], g["H"]], source=g["source"], bg=info.get("bg"),
@@ -361,9 +379,10 @@ def cmd_check(a):
     if a.brief:
         n_err = print_issues(issues, brief=True)
     else:
-        say("硬校验  %s   画布 %s×%s   几何来源：%s%sspec：%s" % (
+        say("硬校验  %s   画布 %s×%s   几何来源：%s   spec：%s" % (
             os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
-            "浏览器实测" if g["source"] == "browser" else "静态近似", "+像素 " if info.get("pixels") else "", _spec_status(has_spec, info)))
+            ("浏览器实测" if g["source"] == "browser" else "静态近似") + ("+像素" if info.get("pixels") else ""),
+            _spec_status(has_spec, info)))
         say("-" * 72)
         if not issues:
             say("✓ 没有发现问题")
@@ -385,7 +404,7 @@ def _row(n, e):
 
 def cmd_table(a):
     spec = load_spec(a.svg, a.spec)
-    g, _, _ = analyze(a.svg, spec, static=a.static)      # 为了在表里填上对比度
+    g, _, _ = analyze(a.svg, spec, static=a.static, extra_paths=getattr(a, "extra", None))      # 为了在表里填上对比度
     items = list(enumerate(numbered(g), 1))
     if a.select:
         keys = {e["key"] for e in (K.select(g["els"], a.select) or [])}
@@ -586,7 +605,7 @@ def cmd_brief(a):
     """评审简报：只列事实，不带生成器的理由——交给一个没看过生成过程的评审者。"""
     spec = load_spec(a.svg, a.spec)
     has_spec = bool(spec)
-    g, issues, info = analyze(a.svg, spec, static=a.static)
+    g, issues, info = analyze(a.svg, spec, static=a.static, extra_paths=getattr(a, "extra", None))
     use = spec.get("use") or {}
     say("评审简报  %s   %s×%s   几何来源：%s" % (os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
                                           "浏览器实测" if g["source"] == "browser" else "静态近似"))
@@ -901,7 +920,7 @@ def _self_cases():
     add("F7", "默认上限：256 KB / 300 个图元", "clean.svg", checks=[defaults])
     add("F8", "侧写同时报最大字号与最宽文字", "profile.svg", want_out=["t-num", "t-title"], checks=[both])
     add("钩子", "spec 里挂钩子：新断言类型能用，正常的不报", "extra.svg", "extra-ok.json", static=True, exit=0,
-        want_out=["查了 1"], checks=[quiet])
+        want_out=["都查了"], checks=[quiet])
     add("钩子", "钩子断言不成立：必须报", "extra.svg", "extra-bad.json", static=True, want=["E_CENTER_IN"])
     add("钩子", "钩子断言的参数写错：和内置断言一样明说", "extra.svg", "extra-param.json", static=True, want=[("E_ASSERT_SPEC", "「min」")])
     add("钩子", "钩子自己出错：报错、算没查，check 不跟着崩", "extra.svg", "extra-boom.json", static=True, want=["E_EXTRA"], want_out=["没查 1"])
@@ -995,6 +1014,7 @@ def main(argv=None):
     s.add_argument("svg")
     s.add_argument("--spec")
     s.add_argument("--metrics", help="已有的 measure 输出（可省一次浏览器调用）")
+    s.add_argument("--extra", action="append", help="钩子：注册新断言类型的 Python 文件，可重复；也可写在 spec 的 extra 里")
     s.add_argument("--static", action="store_true", help="不用浏览器，纯静态近似")
     s.add_argument("--json")
     s.add_argument("--brief", action="store_true")
@@ -1039,6 +1059,7 @@ def main(argv=None):
     s = sub.add_parser("brief", help="评审简报：只列事实，交给独立评审者")
     s.add_argument("svg")
     s.add_argument("--spec")
+    s.add_argument("--extra", action="append", help="钩子：注册新断言类型的 Python 文件，可重复")
     s.add_argument("--static", action="store_true")
     s.set_defaults(fn=cmd_brief)
     s = sub.add_parser("isolate", help="只渲染 / 隐藏某些图层")
