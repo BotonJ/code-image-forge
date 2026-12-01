@@ -25,7 +25,9 @@ forge.py — 代码生图的闭环工具箱：渲染 / 测量 / 校验 / 观察 
     python scripts/forge.py tiletest out/tile.png              # 无缝检测
 
     闭环纪律（轮次 / 回滚 / 停止）放在这里，不放在提示词里：
-    python scripts/forge.py log --round 1 --action "…" --errors 0 --verdict keep
+    python scripts/forge.py log --round 1 --action "…" --svg out/a.svg [--spec spec.json] --verdict keep
+                                                             # 量这一轮的指标、和上一轮比、记下来
+    python scripts/forge.py history                        # 每轮指标的前后对比
     python scripts/forge.py snapshot out/a.svg out/a.png        # 存为当前最佳
     python scripts/forge.py status
 
@@ -38,6 +40,7 @@ import argparse
 import contextlib
 import datetime
 import glob
+import hashlib
 import io
 import json
 import math
@@ -45,6 +48,7 @@ import os
 import shutil
 import sys
 import tempfile
+import unicodedata
 import xml.etree.ElementTree as ET
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -741,19 +745,109 @@ def _state(a, create=False):
     return {"rounds": [], "best": 0}, p
 
 
+METRICS = [("errors", "错误"), ("warns", "警告"), ("assert_total", "断言总数"), ("assert_unchecked", "断言没查"),
+           ("contrast_min", "对比度最小"), ("over_art", "压花纹"), ("widest_share", "最宽占比"), ("type_ratio", "字号倍数"),
+           ("shapes", "图元"), ("colors", "填色"), ("bytes", "字节")]     # infos 也存，但默认不显示（只是提示条数）
+
+
+def measure(svg_path, spec, static=False, extra_paths=()):
+    """量一张图现在的样子：跑一遍 check，抽出能比的数字。数字由工具量，不由执行者报。返回 (指标, 问题列表)。"""
+    g, issues, info = analyze(svg_path, spec, static=static, extra_paths=extra_paths)
+    contrast = [e["contrast"] for e in g["els"] if e["tag"] == "text" and e.get("contrast") is not None]
+    m = dict(errors=sum(i["sev"] == "error" for i in issues), warns=sum(i["sev"] == "warn" for i in issues),
+             infos=sum(i["sev"] == "info" for i in issues), assert_total=info.get("assert_total") or 0,
+             assert_unchecked=len(info.get("unchecked") or []), contrast_min=round(min(contrast), 2) if contrast else None,
+             over_art=sum(1 for i in issues if i["code"] == "I_TEXT_OVER_ART"),
+             widest_share=(info.get("widest") or {}).get("share"), type_ratio=info.get("type_ratio"),
+             shapes=info.get("shape_count"), colors=len((info.get("palette") or "").split()), bytes=os.path.getsize(svg_path))
+    for fn in _hooks(spec, extra_paths)[0]["metrics"]:     # 钩子自己关心的指标
+        m.update(fn(issues, info) or {})
+    return m, issues
+
+
+def _num(v):
+    if v is None:
+        return "—"
+    if isinstance(v, float):
+        s = ("%.2f" % v).rstrip("0").rstrip(".")
+        return "0" if s in ("", "-0") else s
+    return str(v)
+
+
+def _pad(s, w):
+    """按显示宽度补空格：中文占两格。"""
+    wide = sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in s)
+    return s + " " * max(1, w - wide)
+
+
+def _delta(prev, cur, only=None):
+    """「错误 5→0，警告 2，…」：和上一轮比变了的写前后，没变的只写现在。"""
+    known = dict(METRICS)
+    keys = [k.strip() for k in only.split(",") if k.strip()] if only else \
+        [k for k, _ in METRICS] + sorted(k for k in cur if k not in known and k != "infos")
+    parts = []
+    for k in keys:
+        if prev is None or prev.get(k) == cur.get(k):
+            parts.append("%s %s" % (known.get(k, k), _num(cur.get(k))))
+        else:
+            parts.append("%s %s→%s" % (known.get(k, k), _num(prev.get(k)), _num(cur.get(k))))
+    return "，".join(parts)
+
+
+def _errors(r):
+    """一轮的错误数。新版存在 metrics 里；旧版状态文件直接放在轮次里；没有指标返回 None。"""
+    m = r.get("metrics")
+    return m["errors"] if m else r.get("errors")
+
+
 def cmd_log(a):
+    if not a.svg and not a.no_check:
+        fail("log 要量这一轮的指标：加 --svg out/a.svg（工具自己跑 check）。确实没有图可量，就加 --no-check——"
+             "这一轮会记成「没有指标」，status 不会替你下结论")
     st, p = _state(a, create=True)
-    st["rounds"] = [r for r in st["rounds"] if r["round"] != a.round]
-    st["rounds"].append(dict(round=a.round, action=a.action, errors=a.errors, warns=a.warns or 0, verdict=a.verdict,
-                             note=a.note or "", time=datetime.datetime.now().strftime("%H:%M:%S")))
-    st["rounds"].sort(key=lambda r: r["round"])
+    rec = dict(round=a.round, action=a.action, verdict=a.verdict, note=a.note or "", metrics=None,
+               time=datetime.datetime.now().strftime("%H:%M:%S"))
+    if a.svg:
+        spec = load_spec(a.svg, a.spec)
+        m, _ = measure(a.svg, spec, static=a.static, extra_paths=a.extra)
+        with open(a.svg, "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()[:12]
+        rec.update(svg=a.svg, svg_sha=sha, spec=spec.get("_path"), metrics=m)   # 记下量的是哪一版图
+    st["rounds"] = sorted([r for r in st["rounds"] if r["round"] != a.round] + [rec], key=lambda r: r["round"])
     if a.verdict == "keep":
         st["best"] = a.round
     if a.budget:
         st["budget"] = a.budget
     with open(p, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
+    prev = [r for r in st["rounds"] if r["round"] < a.round and r.get("metrics")]
+    prev = prev[-1] if prev else None
+    if rec["metrics"]:
+        say("第 %d 轮指标%s：%s" % (a.round, "（和第 %d 轮比）" % prev["round"] if prev else "",
+                                _delta(prev["metrics"] if prev else None, rec["metrics"], a.only)))
+    else:
+        say("第 %d 轮没有指标（--no-check）：不知道硬错误是否清零。" % a.round)
     return cmd_status(a)
+
+
+def cmd_history(a):
+    st, p = _state(a)
+    rows = [r for r in st["rounds"] if r.get("metrics")]
+    if not rows:
+        say("日志里没有带指标的轮次（%s）。forge log 带 --svg 才会量指标。" % p)
+        return 0
+    known = dict(METRICS)
+    keys = [k.strip() for k in a.only.split(",") if k.strip()] if a.only else \
+        [k for k, _ in METRICS] + sorted({k for r in rows for k in r["metrics"] if k not in known and k != "infos"})
+    say(_pad("轮次", 6) + _pad("判定", 7) + _pad("动作", 25) + " ".join(_pad(known.get(k, k), 12) for k in keys))
+    for i, r in enumerate(rows):
+        prev = rows[i - 1]["metrics"] if i else None
+        cells = [_pad("%s→%s" % (_num(prev.get(k)), _num(r["metrics"].get(k))) if prev is not None and prev.get(k) != r["metrics"].get(k)
+                       else _num(r["metrics"].get(k)), 12) for k in keys]
+        say(_pad("%d" % r["round"], 6) + _pad({"keep": "保留", "rollback": "回滚", "stop": "停"}.get(r["verdict"], r["verdict"]), 7)
+            + _pad(r["action"][:24], 25) + " ".join(cells))
+    say("第 2 轮起写「上一轮→这一轮」，没变的只写现在的值。数字是 forge log 带 --svg 时工具量的，不是执行者报的。")
+    return 0
 
 
 def cmd_status(a):
@@ -770,8 +864,9 @@ def cmd_status(a):
         len(rounds), ("/%d" % budget) if budget else "", st.get("best") or "—",
         ("   连续 %d 轮无改进" % flat) if flat else "", p))
     for r in rounds[-6:]:
-        say("  第 %d 轮  %-8s error %d   %s" % (r["round"], {"keep": "保留", "rollback": "回滚", "stop": "停"}.get(r["verdict"], r["verdict"]),
-                                               r.get("errors", 0), r["action"]))
+        err = _errors(r)
+        say("  第 %d 轮  %-8s error %s   %s" % (r["round"], {"keep": "保留", "rollback": "回滚", "stop": "停"}.get(r["verdict"], r["verdict"]),
+                                               "—" if err is None else err, r["action"]))
     last = rounds[-1] if rounds else None
     if budget and len(rounds) >= budget:
         say("→ 预算用完：交付 best/ 里的版本，停。")
@@ -779,7 +874,9 @@ def cmd_status(a):
         say("→ 连续 2 轮没有保留下来的改进：停。回报是递减的，继续改多半是换个样子而不是更好。")
     elif last and last["verdict"] == "stop":
         say("→ 已标记停止。")
-    elif last and last.get("errors", 0) == 0 and last["verdict"] == "keep":
+    elif last and _errors(last) is None:
+        say("→ 最后一轮没有指标（log 没带 --svg）：不知道硬错误是否清零。先用 check 看清楚，再决定下一轮。")
+    elif last and _errors(last) == 0 and last["verdict"] == "keep":
         say("→ 硬错误已清零。接下来由评审者（不是生成者）决定：说不出「改哪个元素、为什么改」就停。")
     elif last:
         say("→ 继续：下一轮只改一类问题。")
@@ -1081,16 +1178,24 @@ def main(argv=None):
     s.add_argument("--tiles", type=int, default=2)
     s.add_argument("-o", "--out")
     s.set_defaults(fn=cmd_tiletest)
-    s = sub.add_parser("log", help="记一轮")
+    s = sub.add_parser("log", help="记一轮：量这一轮的指标、和上一轮比、记下改了什么")
     s.add_argument("--round", type=int, required=True)
     s.add_argument("--action", required=True, help="这一轮只改了什么")
-    s.add_argument("--errors", type=int, default=0)
-    s.add_argument("--warns", type=int, default=0)
+    s.add_argument("--svg", help="这一轮的图：工具自己跑 check 量指标")
+    s.add_argument("--spec")
+    s.add_argument("--extra", action="append", help="钩子文件，可重复")
+    s.add_argument("--static", action="store_true", help="没有浏览器时用静态近似量")
+    s.add_argument("--no-check", action="store_true", help="确实没有图可量时才用；这一轮会记成「没有指标」")
     s.add_argument("--verdict", choices=["keep", "rollback", "stop"], default="keep")
     s.add_argument("--note")
+    s.add_argument("--only", help="只看这些指标，逗号分隔：errors,contrast_min")
     s.add_argument("--budget", type=int, help="总轮次预算，写一次即可")
     s.add_argument("--dir", default=".")
     s.set_defaults(fn=cmd_log)
+    s = sub.add_parser("history", help="每轮指标的前后对比")
+    s.add_argument("--only")
+    s.add_argument("--dir", default=".")
+    s.set_defaults(fn=cmd_history)
     s = sub.add_parser("status", help="轮次、最佳、是否该停")
     s.add_argument("--budget", type=int)
     s.add_argument("--dir", default=".")
