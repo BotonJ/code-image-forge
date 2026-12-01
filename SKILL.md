@@ -124,7 +124,9 @@ forge table out/a.svg [--at 400,300]
 每轮结束记一笔，由工具管纪律：
 
 ```bash
-forge log --round 2 --action "标题字号 200→176，副标题重排" --errors 0 --verdict keep --budget 4
+forge log --round 2 --action "标题字号 200→176，副标题重排" --svg out/a.svg --spec spec.json --verdict keep --budget 4
+                                             # 工具自己量这一轮的指标，并和上一轮比
+forge history                               # 每轮指标的前后对比
 forge snapshot out/a.svg out/a.png         # 这一版比之前好，存为当前最佳
 forge status                               # 该继续还是该停
 ```
@@ -178,10 +180,11 @@ SVG 用真正的 `<text>`、固定 `viewBox`，交付后仍能在 Illustrator / 
 
 | 文件 | 作用 |
 |---|---|
-| `scripts/forge.py` | 唯一入口：doctor / init / render / measure / check / table / ascii / view / stats / collide / isolate / brief / sheet / tiletest / log / status / snapshot。`--selftest` 是验证器的回归自检，改过 `forge.py` / `forgekit.py` 就跑 |
+| `scripts/forge.py` | 唯一入口：doctor / init / render / measure / check / table / ascii / view / stats / collide / isolate / brief / sheet / tiletest / log / history / status / snapshot。`--selftest` 是验证器的回归自检，改过 `forge.py` / `forgekit.py` 就跑 |
 | `scripts/recipes.py` | 生成积木：配色、字阶、二维噪声与 fBm、等值线、散布、Truchet、点阵场、L-system、圆文法、SVG 构件。`python recipes.py --selftest` |
 | `scripts/forgekit.py` | 引擎：位图、渲染、浏览器测量、静态解析、规则、图像分析 |
 | `references/loop.md` | 闭环详解：两条观察路径、评审表与协议、停止规则、补丁协议、成批出图 |
+| `references/interface.md` | 给附加技能的接口：怎么挂自己的断言类型（`--extra` 钩子）、轮次指标量的是什么 |
 | `references/representation.md` | 表示法：TOKENS 怎么设计、配方怎么选、种子驱动什么、SVG 约定 |
 | `references/playbooks/` | 图标与 logo · 海报与封面 · 纹理与图案 · 信息图与图表 |
 | `references/concepts.md` | 五个来源的每个概念落在技能的哪一步（想知道"为什么这样设计"看这里） |

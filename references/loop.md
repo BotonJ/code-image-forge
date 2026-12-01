@@ -191,11 +191,15 @@ D5 经济 3/5  点阵场有 3 个孤立的大点，删掉不受影响（--ids �
 6. **骨架不对就换骨架。** 版面结构有问题时修细节是浪费：标题放不下、图文关系不对，直接换骨架或缩标题。
 7. **改完验证落点。** `forge stats out/a.png --diff 上一版.png` ——改动集中在预期区域吗？没变化说明改错了地方，变化太大说明动了不该动的。
 
-一轮结束时：
+一轮结束时（数字由工具量，不用你报）：
 
 ```bash
-forge log --round N --action "只改了什么" --errors 0 --verdict keep|rollback|stop [--note "…"]
+forge log --round N --action "只改了什么" --svg out/a.svg [--spec spec.json] --verdict keep|rollback|stop [--note "…"]
+forge history                                  # 每轮指标的前后对比：改前 → 改后
 ```
+
+`log` 自己跑一遍 `check`，记下错误数、最小对比度、压花纹条数等，并印出和上一轮的比。
+指标的含义见 `references/interface.md` §2。
 
 `verdict` 是**和当前最佳版本比较**的结论：更好 → `keep` 并 `forge snapshot`；没更好或更差 → `rollback`，恢复 `best/`。
 
@@ -247,7 +251,7 @@ forge view out/seed-3.png --thumb 240x320      # 抽查使用尺寸
 | `asset@2x.png` | `forge render … -s 2` |
 | `gen.py` | 生成器。顶部 `CONFIG` 是用户唯一需要看的地方 |
 | `spec.json` | 目标状态与断言，下次改图时直接复用 |
-| `forge_state.json` | 轮次记录：每轮改了什么、保留了什么 |
+| `forge_state.json` | 轮次记录：每轮改了什么、保留了什么，以及工具量的指标（错误数、对比度、压花纹……） |
 | `sheet.png` | 成批时的总览 |
 
 交付时告诉用户：**怎么换内容、怎么换风格、怎么换尺寸**，以及**哪些检查没做**（例如走了路径 B2，像素级检查缺失）。
