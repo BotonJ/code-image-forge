@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 744 144" width="744" height="144" role="img">
+<title>icon sheet</title>
+<desc>图标总览：lock、alert、eye、key、nodes、check</desc>
+<rect id="bg" x="0" y="0" width="744" height="144" fill="#f7f8fa"/>
+<g id="cell-lock" class="cell"><rect id="box-lock" x="24" y="24" width="96" height="96" rx="8" fill="#e9ebf1"/></g>
+<g id="s-lock" transform="translate(24,24) scale(4)"><g id="i-lock" class="icon"><path id="p-lock" d="M8,8A4,4 0 0,1 16,8M7,8H17A2,2 0 0 1 19,10V18A2,2 0 0 1 17,20H7A2,2 0 0 1 5,18V10A2,2 0 0 1 7,8ZM11,14a1,1 0 1 0 2,0a1,1 0 1 0 -2,0zM12,15L12,17" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g id="cell-alert" class="cell"><rect id="box-alert" x="144" y="24" width="96" height="96" rx="8" fill="#e9ebf1"/></g>
+<g id="s-alert" transform="translate(144,24) scale(4)"><g id="i-alert" class="icon"><path id="p-alert" d="M4,12a8,8 0 1 0 16,0a8,8 0 1 0 -16,0zM12,8L12,13M11,16a1,1 0 1 0 2,0a1,1 0 1 0 -2,0z" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g id="cell-eye" class="cell"><rect id="box-eye" x="264" y="24" width="96" height="96" rx="8" fill="#e9ebf1"/></g>
+<g id="s-eye" transform="translate(264,24) scale(4)"><g id="i-eye" class="icon"><path id="p-eye" d="M5,12A8,8 0 0 1 19,12M19,12A8,8 0 0 1 5,12M10,12a2,2 0 1 0 4,0a2,2 0 1 0 -4,0z" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g id="cell-key" class="cell"><rect id="box-key" x="384" y="24" width="96" height="96" rx="8" fill="#e9ebf1"/></g>
+<g id="s-key" transform="translate(384,24) scale(4)"><g id="i-key" class="icon"><path id="p-key" d="M4,12a4,4 0 1 0 8,0a4,4 0 1 0 -8,0zM7,12a1,1 0 1 0 2,0a1,1 0 1 0 -2,0zM12,12L20,12M16,12L16,15M19,12L19,15" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g id="cell-nodes" class="cell"><rect id="box-nodes" x="504" y="24" width="96" height="96" rx="8" fill="#e9ebf1"/></g>
+<g id="s-nodes" transform="translate(504,24) scale(4)"><g id="i-nodes" class="icon"><path id="p-nodes" d="M10,7L14,7M8.34,9.68L10.66,14.32M15.66,9.68L13.34,14.32M5,7a2,2 0 1 0 4,0a2,2 0 1 0 -4,0zM15,7a2,2 0 1 0 4,0a2,2 0 1 0 -4,0zM10,17a2,2 0 1 0 4,0a2,2 0 1 0 -4,0z" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g id="cell-check" class="cell"><rect id="box-check" x="624" y="24" width="96" height="96" rx="8" fill="#e9ebf1"/></g>
+<g id="s-check" transform="translate(624,24) scale(4)"><g id="i-check" class="icon"><path id="p-check" d="M4,12a8,8 0 1 0 16,0a8,8 0 1 0 -16,0zM8,12L11,15L16,9" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+</svg>

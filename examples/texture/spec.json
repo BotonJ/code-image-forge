@@ -1,0 +1,24 @@
+{
+  "asset": "texture",
+  "use": {
+    "sizes": [[600, 600]],
+    "medium": "可平铺底纹（网页背景 / 海报底 / PPT 底图）",
+    "seamless": true,
+    "text_on_top": true
+  },
+  "canvas": {"w": 600, "h": 600},
+  "rules": {
+    "margin": 0,
+    "min_font": 0,
+    "max_elements": 40
+  },
+  "assert": [
+    {"type": "count", "a": "path", "min": 1, "max": 30, "why": "纹理必须合并成少数几条 path，不能逐点成元素"}
+  ],
+  "forbid": [
+    "看得出接缝",
+    "墨量高到压不住字（先看 stats 的墨量，再决定能不能直接压正文）",
+    "嵌位图"
+  ],
+  "budget": {"rounds": 3}
+}

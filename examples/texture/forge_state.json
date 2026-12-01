@@ -1,0 +1,24 @@
+{
+ "rounds": [
+  {
+   "round": 1,
+   "action": "四种画面，全部用可平铺的周期噪声",
+   "errors": 0,
+   "warns": 0,
+   "verdict": "keep",
+   "note": "",
+   "time": "23:15:20"
+  },
+  {
+   "round": 2,
+   "action": "tiletest 的负例验证发现检测器失效，重写为『跨接缝的差异是否为离群值』；波纹线振幅收到半个行距",
+   "errors": 0,
+   "warns": 0,
+   "verdict": "keep",
+   "note": "",
+   "time": "23:15:20"
+  }
+ ],
+ "best": 2,
+ "budget": 3
+}

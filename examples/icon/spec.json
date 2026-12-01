@@ -1,0 +1,26 @@
+{
+  "asset": "icon",
+  "use": {
+    "sizes": [[24, 24], [48, 48]],
+    "must_work_at": [[16, 16]],
+    "medium": "界面线性图标（描边）"
+  },
+  "canvas": {"w": 24, "h": 24},
+  "rules": {
+    "margin": 0.0833,
+    "min_font": 0,
+    "max_elements": 4,
+    "max_colors": 1
+  },
+  "assert": [
+    {"type": "inside", "a": "path", "b": "safe", "why": "图标落在活区内（画框圆 R=8 附近）"},
+    {"type": "stroke_in", "a": "path", "values": [2], "why": "整套图标线宽一致，且等于合法半径"},
+    {"type": "count", "a": ".icon", "n": 1, "why": "一张图只有一个图标"}
+  ],
+  "forbid": [
+    "一个图标里出现两种线宽",
+    "半径不是 8/4/2/1 的圆弧（除非能用同一段程序解释）",
+    "细节在 16px 下糊成一团"
+  ],
+  "budget": {"rounds": 3}
+}

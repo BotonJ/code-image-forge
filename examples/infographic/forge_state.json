@@ -1,0 +1,15 @@
+{
+ "rounds": [
+  {
+   "round": 1,
+   "action": "数据驱动条形图：标题即结论、nice_ticks 刻度、来源行标 illustration。六条断言全过",
+   "errors": 0,
+   "warns": 0,
+   "verdict": "keep",
+   "note": "",
+   "time": "23:15:20"
+  }
+ ],
+ "best": 1,
+ "budget": 3
+}

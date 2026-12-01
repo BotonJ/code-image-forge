@@ -1,0 +1,821 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+forge.py — 代码生图的闭环工具箱：渲染 / 测量 / 校验 / 观察 / 日志，一个入口管完。
+
+    python scripts/forge.py doctor [--probe]                   # 这台机器能走哪条观察路径
+    python scripts/forge.py init --asset poster [--dir .]      # 从模板起步：复制 gen.py + spec.json
+    python scripts/forge.py render out/a.svg [-s 2]            # 渲染 → out/a.png
+    python scripts/forge.py check out/a.svg [--spec spec.json] # 硬规则 + 逐图断言（error 必须清零）
+
+    看得见图的模型（路径 A）：
+    python scripts/forge.py view out/a.png --ids               # 标出元素序号与包围盒
+    python scripts/forge.py view out/a.png --crop 64,960,1136,1480 --zoom 1
+    python scripts/forge.py view out/a.png --thumb 300x400     # 按实际使用尺寸看
+
+    看不见图的模型（路径 B）：
+    python scripts/forge.py table out/a.svg [--at X,Y]         # 元素表（有浏览器时是实测坐标）
+    python scripts/forge.py ascii out/a.svg                    # 字符画：大致版面
+    python scripts/forge.py collide out/a.svg                  # 文字是否压在花纹上（像素级）
+    python scripts/forge.py stats out/a.png [--diff 上一版.png] # 墨量 / 分区 / 改动范围
+    python scripts/forge.py isolate out/a.svg --only g:art     # 只渲染某些图层
+
+    家族与纹理：
+    python scripts/forge.py sheet "out/seed-*.png" --diversity # 拼图总览 + 相似度
+    python scripts/forge.py tiletest out/tile.png              # 无缝检测
+
+    闭环纪律（轮次 / 回滚 / 停止）放在这里，不放在提示词里：
+    python scripts/forge.py log --round 1 --action "…" --errors 0 --verdict keep
+    python scripts/forge.py snapshot out/a.svg out/a.png        # 存为当前最佳
+    python scripts/forge.py status
+
+退出码：check 发现 error 时返回 1；渲染器缺失或输入有误返回 2；其余 0。
+"""
+import argparse
+import datetime
+import glob
+import json
+import math
+import os
+import shutil
+import sys
+import tempfile
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILL = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import forgekit as K  # noqa: E402
+import recipes as R  # noqa: E402
+
+STATE = "forge_state.json"
+MARK = {"error": "✗", "warn": "!", "info": "·", "fatal": "✗"}
+
+
+def say(*a):
+    print(*a)
+
+
+def fail(msg):
+    say("! " + msg)
+    sys.exit(2)
+
+
+# ------------------------------------------------------------------ 公共流程
+def _spec_path(svg_path, explicit):
+    """spec 的位置：--spec 指定 > 图所在目录 > 上一级目录（项目根）> 当前目录。"""
+    if explicit:
+        return explicit
+    d = os.path.dirname(os.path.abspath(svg_path))
+    for cand in (d, os.path.dirname(d), os.getcwd()):
+        p = os.path.join(cand, "spec.json")
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def load_spec(svg_path, explicit):
+    p = _spec_path(svg_path, explicit)
+    if not p:
+        return {}
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:
+        fail("spec 读取失败（%s）：%s" % (p, e))
+
+
+def geometry(svg_path, spec, static=False, metrics=None):
+    """元素几何：有浏览器就实测，否则静态近似。返回 dict(els, W, H, source, unseen)。"""
+    data, unseen = None, []
+    if metrics:
+        try:
+            with open(metrics, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:
+            fail("metrics 读取失败：%s" % e)
+    elif not static:
+        try:
+            data = K.measure(svg_path)
+        except RuntimeError as e:
+            say("! 浏览器测量失败，改用静态解析：%s" % e)
+        if data and data.get("error"):
+            say("! 浏览器测量出错，改用静态解析：%s" % data["error"])
+            data = None
+    if data:
+        source = "browser"
+    else:
+        data, source = K.parse_static(svg_path), "static"
+        unseen = data.get("unseen", [])
+    els = K.normalize(data, source)
+    W, H = float(data.get("vw") or data.get("w")), float(data.get("vh") or data.get("h"))
+    c = spec.get("canvas") or {}                           # 画布以 SVG 自己的 viewBox 为准；spec 不一致只报警
+    if c.get("w") and (abs(float(c["w"]) - W) > 0.5 or abs(float(c.get("h") or H) - H) > 0.5):
+        say("! spec.json 的画布 %s×%s 与 SVG 的 %s×%s 不一致——以 SVG 为准。是不是套错了 spec？" % (
+            c.get("w"), c.get("h"), R.num(W), R.num(H)))
+    fallback = K.parse_color((spec.get("canvas") or {}).get("bg")) or ((255, 255, 255), 1.0)
+    spec["_bg"] = K.mark_background(els, W, H, fallback[0])
+    return dict(els=els, W=W, H=H, source=source, unseen=unseen)
+
+
+def numbered(g):
+    """参与编号的元素：去掉满版底色。序号与 view --ids、table 一致。"""
+    return [e for e in g["els"] if not e.get("is_bg")]
+
+
+def print_issues(issues, brief=False):
+    n_err = sum(1 for i in issues if i["sev"] == "error")
+    n_warn = sum(1 for i in issues if i["sev"] == "warn")
+    say("错误 %d   警告 %d" % (n_err, n_warn) if brief else "错误 %d   警告 %d   提示 %d" % (n_err, n_warn, len(issues) - n_err - n_warn))
+    for i in issues:
+        if brief and i["sev"] == "info":
+            continue
+        el = i.get("el")
+        el = ("  (" + ", ".join(el) + ")") if isinstance(el, list) and el else (("  (" + el + ")") if el else "")
+        say("%s %-18s %s%s" % (MARK[i["sev"]], i["code"], i["msg"], el))
+    return n_err
+
+
+def print_info(info):
+    parts = []
+    if info.get("dominant"):
+        ratio = info.get("type_ratio")
+        parts.append("最大文字 %s；与次级字号相差 %s 倍" % (info["dominant"], ("%.1f" % ratio) if ratio else "—"))
+    if info.get("fonts"):
+        parts.append("字号阶梯 " + "/".join(R.num(f) for f in info["fonts"]))
+    if info.get("shape_count") is not None:
+        parts.append("图元 %d 个，%s" % (info["shape_count"], info.get("reuse", "")))
+    if info.get("palette"):
+        parts.append("填充色 " + info["palette"])
+    parts.append("背景 %s" % info.get("bg", ""))
+    say("侧写：" + "；".join(parts))
+
+
+def auto_png(src, scale=1.0):
+    """给 SVG 就现渲染到临时文件，给 PNG 就原样用。返回 (png 路径, 临时目录或 None)。"""
+    if src.lower().endswith(".svg"):
+        d = tempfile.mkdtemp(prefix="forge-img-")
+        out = os.path.join(d, os.path.splitext(os.path.basename(src))[0] + ".png")
+        K.render(src, out, scale)
+        return out, d
+    return src, None
+
+
+def derived(png, suffix):
+    return os.path.splitext(png)[0] + "." + suffix + ".png"
+
+
+# ------------------------------------------------------------------ doctor
+_FONTS = [(r"C:\Windows\Fonts\msyh.ttc", "Microsoft YaHei"), (r"C:\Windows\Fonts\simhei.ttf", "SimHei"),
+          (r"C:\Windows\Fonts\Deng.ttf", "DengXian"), (r"C:\Windows\Fonts\NotoSansSC-VF.ttf", "Noto Sans SC"),
+          (r"C:\Windows\Fonts\simsun.ttc", "SimSun"), ("/System/Library/Fonts/PingFang.ttc", "PingFang SC"),
+          ("/System/Library/Fonts/STHeiti Medium.ttc", "Heiti SC"),
+          ("/Library/Fonts/Hiragino Sans GB.ttc", "Hiragino Sans GB"),
+          ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "Noto Sans CJK"),
+          ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK")]
+
+
+def cmd_doctor(a):
+    say("Python %s · Pillow %s" % (sys.version.split()[0], "有（位图操作走它，快）" if K._PIL else "无（位图操作走纯 Python，较慢）"))
+    exe, other = K.find_browser(), K.find_renderer()
+    say("浏览器渲染器：%s" % (os.path.basename(exe) + "  ✓" if exe else "没有  ✗"))
+    say("其它渲染器：%s" % (other[0] if other else "没有  ✗"))
+    found = [name for p, name in _FONTS if os.path.isfile(p)]
+    if not found and shutil.which("fc-list"):
+        try:
+            import subprocess
+            out = subprocess.run(["fc-list", ":lang=zh", "family"], capture_output=True, timeout=10).stdout.decode("utf-8", "replace")
+            found = sorted({l.split(",")[0].strip() for l in out.splitlines() if l.strip()})[:6]
+        except Exception:
+            pass
+    say("中文字体：%s" % ("、".join(found) if found else "没找到常见的——中文会随机回退，先装一个"))
+    if a.probe:
+        d = tempfile.mkdtemp(prefix="forge-probe-")
+        svg = os.path.join(d, "probe.svg")
+        K.write_text(svg, K.R.doc(240, 120, K.R.text("t", 12, 70, "渲染与测量 probe", 28, "#111"), bg="#fff"))
+        try:
+            png = os.path.join(d, "probe.png")
+            say("渲染：%s" % K.render(svg, png))
+            m = K.measure(svg)
+            say("测量：%s" % ("✓ %d 个元素" % len(m["els"]) if m and m.get("els") is not None else "✗"))
+            say("图像分析：%s" % ("✓" if K.Bitmap.load(png).w == 240 else "✗"))
+        except Exception as e:
+            say("探测失败：%s" % e)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    say("")
+    say("观察路径（由你——执行的模型——判断自己能不能直接查看 PNG）：")
+    say("  A   能看图                render → view（整图 / 局部 / 使用尺寸 / 序号标注）")
+    say("  B1  不能看图，有浏览器     check（实测几何）→ ascii → collide → stats --diff")
+    say("  B2  不能看图，也没有浏览器 check --static → table（近似；看不懂的构造会列出来）")
+    say("  C   用户在场               请用户看 render 的结果，按「截图 + 指哪」反馈")
+    return 0
+
+
+# ------------------------------------------------------------------ init
+def cmd_init(a):
+    src = os.path.join(SKILL, "examples", a.asset)
+    if not os.path.isdir(src):
+        fail("没有这种模板：%s（可选 poster / icon / texture / infographic）" % a.asset)
+    os.makedirs(a.dir, exist_ok=True)
+    copied = []
+    for name in sorted(os.listdir(src)):                 # gen.py + 所有 spec*.json（有的素材带多份 spec）
+        if name == "gen.py" or (name.startswith("spec") and name.endswith(".json")):
+            K.write_text(os.path.join(a.dir, name),
+                         K.read_text(os.path.join(src, name)).replace("__SKILL_DIR__", SKILL.replace("\\", "/")))
+            copied.append(name)
+    for sub in ("out", "ref", "best"):
+        os.makedirs(os.path.join(a.dir, sub), exist_ok=True)
+    say("✓ %s：%s；目录 out/ ref/ best/" % (a.dir, "、".join(copied)))
+    say("  改 gen.py 顶部的 CONFIG 与 spec.json，然后：python gen.py && python \"%s\" check out/%s.svg --spec spec.json"
+        % (os.path.abspath(sys.argv[0]).replace("\\", "/"), a.asset))
+    return 0
+
+
+# ------------------------------------------------------------------ render / measure
+def cmd_render(a):
+    out = a.out or os.path.splitext(a.svg)[0] + ".png"
+    try:
+        be = K.render(a.svg, out, a.scale)
+    except Exception as e:
+        fail("渲染失败：%s" % e)
+    b = K.Bitmap.load(out)
+    say("✓ %s  %d×%d  （%s）" % (out, b.w, b.h, be))
+    return 0
+
+
+def cmd_measure(a):
+    try:
+        m = K.measure(a.svg)
+    except Exception as e:
+        fail("测量失败：%s" % e)
+    if m is None:
+        fail("没有浏览器可用，无法实测；改用 check --static")
+    out = a.out or os.path.splitext(a.svg)[0] + ".metrics.json"
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(m, f, ensure_ascii=False, indent=1)
+    say("✓ %s  %d 个元素  画布 %s×%s" % (out, len(m.get("els", [])), R.num(m.get("vw", 0)), R.num(m.get("vh", 0))))
+    return 0
+
+
+# ------------------------------------------------------------------ check / table
+def cmd_check(a):
+    spec = load_spec(a.svg, a.spec)
+    g = geometry(a.svg, spec, static=a.static, metrics=a.metrics)
+    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump(dict(file=os.path.basename(a.svg), size=[g["W"], g["H"]], source=g["source"], bg=info.get("bg"),
+                           errors=sum(1 for i in issues if i["sev"] == "error"), issues=issues, info=info,
+                           elements=[dict(n=n, key=e["key"], tag=e["tag"], bbox=[round(v, 1) for v in e["bbox"]],
+                                          fill=R.rgb_to_hex(e["fill"]) if e["fill"] else None, font=e["font"],
+                                          text=e["text"], contrast=e.get("contrast")) for n, e in enumerate(numbered(g), 1)]),
+                      f, ensure_ascii=False, indent=1)
+    if a.brief:
+        n_err = print_issues(issues, brief=True)
+    else:
+        say("硬校验  %s   画布 %s×%s   几何来源：%s   spec：%s" % (
+            os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
+            "浏览器实测" if g["source"] == "browser" else "静态近似", "有" if spec else "无"))
+        say("-" * 72)
+        if not issues:
+            say("✓ 没有发现问题")
+        n_err = print_issues(issues)
+        print_info(info)
+        if n_err:
+            say("下一步：每条 ✗ 都带元素 id——改生成器里对应的 token 或参数，不要手改 SVG。")
+    return 1 if n_err else 0
+
+
+def _row(n, e):
+    x0, y0, x1, y1 = e["bbox"]
+    tail = ""
+    if e["tag"] == "text":
+        tail = "  %spx  对比 %s  「%s」" % (R.num(e["font"] or 0), e.get("contrast", "—"), e["text"][:18])
+    return "%3d  %-14s %-7s [%5.0f %5.0f %5.0f×%-5.0f] %s%s" % (
+        n, e["key"][:14], e["tag"], x0, y0, x1 - x0, y1 - y0, R.rgb_to_hex(e["fill"]) if e["fill"] else ("描边" if e["stroke"] else "-"), tail)
+
+
+def cmd_table(a):
+    spec = load_spec(a.svg, a.spec)
+    g = geometry(a.svg, spec, static=a.static)
+    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])      # 为了在表里填上对比度
+    items = list(enumerate(numbered(g), 1))
+    if a.select:
+        keys = {e["key"] for e in (K.select(g["els"], a.select) or [])}
+        items = [(n, e) for n, e in items if e["key"] in keys or e["id"] == a.select.lstrip("#")]
+    if a.at:
+        x, y = [float(v) for v in a.at.split(",")]
+        hits = [(n, e) for n, e in items if e["bbox"][0] <= x <= e["bbox"][2] and e["bbox"][1] <= y <= e["bbox"][3]]
+        say("点 (%s, %s) 落在 %d 个元素里（按绘制顺序，越靠后越在上面）：" % (R.num(x), R.num(y), len(hits)))
+        for n, e in hits:
+            say(_row(n, e))
+        return 0
+    rev = a.sort in ("area", "y", "x")
+    items.sort(key=lambda t: (-K.area(t[1]["bbox"]) if a.sort == "area" else t[1]["bbox"][1 if a.sort == "y" else 0]), reverse=rev and a.sort == "area")
+    say("画布 %s×%s   几何来源：%s   共 %d 个元素" % (R.num(g["W"]), R.num(g["H"]), "浏览器实测" if g["source"] == "browser" else "静态近似", len(items)))
+    say(" 序号  key            类型    [x0    y0    宽×高  ] 填充")
+    for n, e in items[:a.limit]:
+        say(_row(n, e))
+    if len(items) > a.limit:
+        say("… 还有 %d 个（--limit 调整）" % (len(items) - a.limit))
+    return 0
+
+
+# ------------------------------------------------------------------ ascii / view / stats
+def cmd_ascii(a):
+    png, d = auto_png(a.src)
+    try:
+        bmp = K.Bitmap.load(png)
+        region = [float(v) for v in a.region.split(",")] if a.region else None
+        art = K.ascii_art(bmp, a.cols, region=region)
+    finally:
+        if d:
+            shutil.rmtree(d, ignore_errors=True)
+    say("字符画  %s   每格 ≈ %s×%s px   越重 = 与背景差别越大（%s…%s）" % (
+        os.path.basename(a.src), R.num(art["cell_w"]), R.num(art["cell_h"]), K._RAMP[0], K._RAMP[-1]))
+    say("+" + "-" * a.cols + "+")
+    for ln in art["lines"]:
+        say("|" + ln.ljust(a.cols) + "|")
+    say("+" + "-" * a.cols + "+")
+    return 0
+
+
+def _find_svg(src):
+    """view / ascii 给的是 PNG 时，找同名 SVG 来取元素几何。"""
+    if src.lower().endswith(".svg"):
+        return src
+    p = os.path.splitext(src)[0] + ".svg"
+    return p if os.path.isfile(p) else None
+
+
+def cmd_view(a):
+    ops = [bool(x) for x in (a.crop, a.thumb, a.ids, a.gray)]
+    if a.out and sum(ops) > 1:
+        fail("一次做了多种视图时不能用 -o 指定同一个文件名；省略 -o，输出会写成 <名字>.crop.png 等")
+    if a.out and not os.path.isdir(os.path.dirname(os.path.abspath(a.out))):
+        fail("输出目录不存在：%s" % os.path.dirname(os.path.abspath(a.out)))
+    png, d = auto_png(a.src)
+    base = os.path.splitext(a.src)[0] if a.src.lower().endswith(".svg") else os.path.splitext(a.src)[0]
+    name = lambda suffix: a.out or base + "." + suffix + ".png"
+    try:
+        bmp = K.Bitmap.load(png)
+        svg = _find_svg(a.src)
+        k = 1.0                                   # 1 画布单位 = k 像素
+        if svg:
+            g = geometry(svg, {}, static=a.static)
+            k = bmp.w / float(g["W"])
+        elif a.size:
+            k = bmp.w / float(a.size.lower().split("x")[0])
+        outs = []
+        if a.crop:
+            if not svg and not a.size:
+                fail("--crop 用的是画布坐标；src 是 PNG 时请加 --size WxH")
+            x0, y0, x1, y1 = [float(v) * k for v in a.crop.split(",")]
+            img = bmp.crop(x0, y0, x1, y1)
+            if a.zoom > 1:
+                img = img.resize(img.w * a.zoom, img.h * a.zoom)
+            outs.append((name("crop"), img))
+        if a.thumb:
+            tw, th = [int(v) for v in a.thumb.lower().split("x")]
+            r = min(tw / float(bmp.w), th / float(bmp.h))
+            outs.append((name("thumb"), bmp.resize(max(1, round(bmp.w * r)), max(1, round(bmp.h * r)))))
+        if a.ids:
+            if not svg:
+                fail("--ids 需要元素几何：请给 SVG，或把同名 SVG 放在 PNG 旁边")
+            g = geometry(svg, {}, static=a.static)
+            items = [(n, e["key"], e["bbox"], e["tag"]) for n, e in enumerate(numbered(g), 1)]
+            if a.select:
+                keys = {e["key"] for e in (K.select(g["els"], a.select) or [])}
+                items = [t for t in items if t[1] in keys]
+            outs.append((name("ids"), K.overlay(bmp, items, k)))
+            say("序号 ↔ 元素（与 table 一致）：")
+            for n, key, bbox, tag in items:
+                say("  %3d  %-16s %-7s [%s]" % (n, key[:16], tag, " ".join("%.0f" % v for v in bbox)))
+        if a.gray:
+            outs.append((name("gray"), bmp.to_gray()))
+        if not outs:
+            fail("view 需要 --crop / --thumb / --ids / --gray 至少一个")
+        for path, img in outs:
+            img.save(path)
+            say("✓ %s  %d×%d" % (path, img.w, img.h))
+    finally:
+        if d:
+            shutil.rmtree(d, ignore_errors=True)
+    return 0
+
+
+def cmd_stats(a):
+    png, d = auto_png(a.src)
+    try:
+        bmp = K.Bitmap.load(png)
+        st = K.ink_stats(bmp, grid=tuple(int(v) for v in a.grid.lower().split("x")))
+    finally:
+        if d:
+            shutil.rmtree(d, ignore_errors=True)
+    gx, gy = st["grid"]
+    say("像素体检  %s  %d×%d" % (os.path.basename(a.src), st["size"][0], st["size"][1]))
+    if st["analysis"] != st["size"]:
+        say("  （逐像素统计在 %d×%d 的降采样图上做）" % tuple(st["analysis"]))
+    say("  背景色 %s   墨量 %.1f%%   有效色 %d 种   亮度熵 %.2f bit   边缘密度 %.0f%%" % (
+        R.rgb_to_hex(st["bg"]), 100 * st["ink"], st["colors"], st["entropy"], 100 * st["edge"]))
+    say("  分区墨量（%d×%d，左→右 上→下）：" % (gx, gy))
+    for r in range(gy):
+        say("    " + "  ".join("%5.1f%%" % (100 * v) for v in st["cells"][r * gx:(r + 1) * gx]))
+    say("  这些只是描述量：墨量 7% 的海报和 40% 的信息图都可能是好图，没有一个通用阈值。")
+    if a.diff:
+        df = K.diff_stats(bmp, K.Bitmap.load(a.diff))
+        say("与 %s 相比：%.1f%% 的像素变了" % (os.path.basename(a.diff), 100 * df["changed"]))
+        if df["bounds"]:
+            x0, y0, x1, y1 = df["bounds"]
+            say("  改动集中在画布的 x %d–%d%%、y %d–%d%%" % (100 * x0, 100 * x1, 100 * y0, 100 * y1))
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False, indent=1)
+    return 0
+
+
+# ------------------------------------------------------------------ collide / isolate / brief
+def _collide_rows(svg_path, spec, g, hidden_png):
+    """渲染一份去掉文字的版本，逐条文字看背后是什么颜色。返回 [{el, busy, worst, need, worst_c, flag}]。"""
+    K.render(svg_path, hidden_png, 1.0, css="text{visibility:hidden !important}")
+    bmp = K.Bitmap.load(hidden_png)
+    k = bmp.w / float(g["W"])
+    bg = spec.get("_bg", (255, 255, 255))
+    rules = dict(K.DEFAULT_RULES)
+    rules.update(spec.get("rules") or {})
+    rows = []
+    for e in [e for e in g["els"] if e["tag"] == "text"]:
+        x0, y0, x1, y1 = e["bbox"]
+        px0, py0 = int(x0 * k), int(y0 * k)
+        px1, py1 = max(px0 + 1, int(math.ceil(x1 * k))), max(py0 + 1, int(math.ceil(y1 * k)))
+        counts, total = {}, 0
+        for y in range(max(0, py0), min(bmp.h, py1)):
+            for x in range(max(0, px0), min(bmp.w, px1)):
+                c = bmp.get(x, y)
+                q = (c[0] >> 4, c[1] >> 4, c[2] >> 4)
+                counts[q] = counts.get(q, 0) + 1
+                total += 1
+        if not total:
+            continue
+        dom, dom_n = max(counts.items(), key=lambda kv: kv[1])
+        busy = 1.0 - dom_n / float(total)                 # 偏离主色的比例 = 文字背后的视觉变化量
+        need = rules["min_contrast_large"] if (e["font"] or 0) >= 24 else rules["min_contrast"]
+        fg = K.composite(e["fill"], bg, e["alpha"]) if e["fill"] else None
+        worst, worst_c = None, None
+        if fg:
+            for q, cnt in [(dom, dom_n)] + sorted(counts.items(), key=lambda kv: -kv[1]):
+                if q != dom and cnt < 0.04 * total:       # 占比不到 4% 的颜色（细线、抗锯齿边）不算数
+                    continue
+                c = ((q[0] << 4) + 8, (q[1] << 4) + 8, (q[2] << 4) + 8)
+                ratio = R.contrast(fg, c)
+                if worst is None or ratio < worst:
+                    worst, worst_c = ratio, c
+        flag = "✗" if (worst is not None and worst < need) else ("!" if busy > 0.12 else "✓")
+        rows.append(dict(el=e, busy=busy, worst=worst, need=need, worst_c=worst_c, flag=flag))
+    return rows
+
+
+def cmd_collide(a):
+    spec = load_spec(a.svg, a.spec)
+    g = geometry(a.svg, spec, static=False)
+    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])
+    hidden = a.out or derived(os.path.splitext(a.svg)[0] + ".png", "no-text")
+    try:
+        rows = _collide_rows(a.svg, spec, g, hidden)
+    except Exception as e:
+        fail("无法渲染（collide 需要渲染器）：%s" % e)
+    say("文字 vs 背后的像素  %s（已存去掉文字的版本 %s）" % (os.path.basename(a.svg), hidden))
+    n_err = 0
+    for r in rows:
+        e = r["el"]
+        n_err += r["flag"] == "✗"
+        say("%s %-14s 背后花纹占 %4.0f%%   %s   (%s)" % (
+            r["flag"], "「%s」" % (e["text"][:10] or e["key"]), 100 * r["busy"],
+            ("与背后 %s 的对比 %.2f < %.1f" % (R.rgb_to_hex(r["worst_c"]), r["worst"], r["need"])) if r["flag"] == "✗" else
+            (("最差对比 %.2f（≥ %.1f）" % (r["worst"], r["need"])) if r["worst"] is not None else "文字颜色无法确定"), e["key"]))
+    return 1 if n_err else 0
+
+
+def cmd_brief(a):
+    """评审简报：只列事实，不带生成器的理由——交给一个没看过生成过程的评审者。"""
+    spec = load_spec(a.svg, a.spec)
+    g = geometry(a.svg, spec, static=a.static)
+    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])
+    use = spec.get("use") or {}
+    say("评审简报  %s   %s×%s   几何来源：%s" % (os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
+                                          "浏览器实测" if g["source"] == "browser" else "静态近似"))
+    say("用途：%s   必须可用的尺寸：%s%s" % (use.get("medium", "未说明"), use.get("must_work_at") or use.get("sizes") or "未说明",
+                                         "   要求无缝" if use.get("seamless") else ""))
+    if spec.get("forbid"):
+        say("禁止：%s" % "；".join(spec["forbid"]))
+    hard = [i for i in issues if i["sev"] in ("error", "warn")]
+    say("硬校验：错误 %d，警告 %d" % (sum(1 for i in hard if i["sev"] == "error"), sum(1 for i in hard if i["sev"] == "warn")))
+    for i in hard:
+        el = i.get("el")
+        el = ("  (" + ", ".join(el) + ")") if isinstance(el, list) and el else (("  (" + el + ")") if el else "")
+        say("%s %-18s %s%s" % (MARK[i["sev"]], i["code"], i["msg"], el))
+    print_info(info)
+    png, d = auto_png(a.svg)
+    try:
+        st = K.ink_stats(K.Bitmap.load(png), grid=(3, 3))
+        say("分区墨量（3×3，左→右 上→下）：")
+        for r in range(3):
+            say("    " + "  ".join("%5.1f%%" % (100 * v) for v in st["cells"][r * 3:(r + 1) * 3]))
+        rows = _collide_rows(a.svg, spec, g, os.path.join(d or ".", "forge-hidden.png"))
+        bad = [r for r in rows if r["flag"] != "✓"]
+        say("文字背后：%d 条文字，%d 条压在花纹上或对比不足%s" % (
+            len(rows), len(bad), "：" + "、".join(r["el"]["key"] for r in bad) if bad else ""))
+    except Exception as e:
+        say("像素层不可用（需要渲染器）：%s" % e)
+    finally:
+        if d:
+            shutil.rmtree(d, ignore_errors=True)
+    say("")
+    say("下一步：把这份简报 + 渲染图（或 table / ascii 的输出）+ references/loop.md 的评审表交给评审者。")
+    say("评审者不要读 gen.py 的注释和你的思路——只看目标（spec）与事实。")
+    return 0
+
+
+def cmd_isolate(a):
+    if bool(a.only) == bool(a.hide):
+        fail("isolate 需要 --only 或 --hide 二选一")
+    if a.only:
+        sel = ",".join(K.selector_css(s.strip()) for s in a.only.split(","))
+        css = "svg *{visibility:hidden} %s, %s *{visibility:visible}" % (sel, sel)
+    else:
+        sel = ",".join(K.selector_css(s.strip()) for s in a.hide.split(","))
+        css = "%s, %s *{visibility:hidden}" % (sel, sel)
+    out = a.out or derived(os.path.splitext(a.svg)[0] + ".png", "only" if a.only else "hide")
+    try:
+        K.render(a.svg, out, a.scale, css=css)
+    except Exception as e:
+        fail("无法渲染（isolate 需要渲染器）：%s" % e)
+    say("✓ %s  （%s %s）" % (out, "只显示" if a.only else "隐藏", a.only or a.hide))
+    say("  选择器写法：#id · g:组id · .class · text · rect · path · *")
+    return 0
+
+
+# ------------------------------------------------------------------ sheet / tiletest
+def _expand(patterns):
+    out = []
+    for p in patterns:
+        for f in sorted(glob.glob(p)) or ([p] if os.path.isfile(p) else []):
+            if f not in out:
+                out.append(f)
+    return out
+
+
+def cmd_sheet(a):
+    paths = _expand(a.images)
+    if not paths:
+        fail("没有找到图片")
+    bmps = [K.Bitmap.load(p) for p in paths]
+    sheet = K.contact_sheet(bmps, a.cols, a.cell)
+    out = a.out or "sheet.png"
+    sheet.save(out)
+    say("✓ %s  %d×%d  （%d 张）" % (out, sheet.w, sheet.h, len(bmps)))
+    for n, p in enumerate(paths, 1):
+        say("  %2d  %s" % (n, os.path.basename(p)))
+    if a.diversity and len(bmps) > 1:
+        sizes = {(b.w, b.h) for b in bmps}
+        if len(sizes) > 1:
+            say("  注意：图片尺寸不一致（%s），相似度仅供参考" % "、".join("%d×%d" % s for s in sorted(sizes)))
+        pairs = []
+        for i in range(len(bmps)):
+            for j in range(i + 1, len(bmps)):
+                s = K.similarity(bmps[i], bmps[j])
+                pairs.append((i, j, s))
+        say("  相似度（struct：版面相关，≥0.90 很像；dhash：梯度一致率；ncd：压缩距离，≤0.15 很像）")
+        for i, j, s in pairs:
+            alike = s["struct"] >= 0.90 or s["dhash"] >= 0.90 or s["ncd"] <= 0.15
+            say("  %s %2d–%2d  struct %.3f   dhash %.3f   ncd %.3f" % ("!" if alike else " ", i + 1, j + 1, s["struct"], s["dhash"], s["ncd"]))
+        alike_n = sum(1 for i, j, s in pairs if s["struct"] >= 0.90 or s["dhash"] >= 0.90 or s["ncd"] <= 0.15)
+        say("  %d/%d 对很像。同一生成器只换配色通常就是这一类；要像「一家」又各不相同，就让种子去选骨架、密度、构图，不只是选颜色。"
+            % (alike_n, len(pairs)))
+    return 0
+
+
+def cmd_tiletest(a):
+    bmp = K.Bitmap.load(a.png)
+    s = K.seam_ratio(bmp)
+    worst = max(s["x"], s["y"])
+    verdict = ("✓ 看不出缝" if worst <= 1.2 else
+               "! 存疑：点开下面的平铺预览，盯着中线看；看不出就过" if worst <= 2 else "✗ 有可见的接缝")
+    say("无缝检测  %s   左右接缝比 %s   上下接缝比 %s   %s" % (os.path.basename(a.png), s["x"], s["y"], verdict))
+    say("  这是个筛查而不是证明：硬缝（渐变、错位、不连续）基本都会被抓到，很细微的缝可能漏——拿不准就看预览或请用户看。")
+    if worst > 2:
+        say("  对策：噪声函数传 period（recipes.fbm 的 period 参数）让格点取模；格数、行列数取整；波纹的振幅别让它越出瓦片。")
+    n = max(1, a.tiles)
+    out = K.Bitmap(bmp.w * n, bmp.h * n).mut()
+    for j in range(n):
+        for i in range(n):
+            _blit(out, bmp, i * bmp.w, j * bmp.h)
+    path = a.out or derived(a.png, "tiled%d" % n)
+    out.save(path)
+    say("✓ %s  （%d×%d 平铺预览，看接缝就点开它）" % (path, n, n))
+    return 0 if worst <= 2 else 1
+
+
+def _blit(dst, src, x, y):
+    dst.mut()
+    for yy in range(src.h):
+        o = ((y + yy) * dst.w + x) * 3
+        i = yy * src.w * 3
+        dst.px[o:o + src.w * 3] = src.px[i:i + src.w * 3]
+
+
+# ------------------------------------------------------------------ log / status / snapshot
+def _state(a, create=False):
+    p = os.path.join(a.dir, STATE)
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as f:
+            return json.load(f), p
+    if not create:
+        fail("还没有日志（%s）。每轮结束时用 log 记一笔。" % p)
+    return {"rounds": [], "best": 0}, p
+
+
+def cmd_log(a):
+    st, p = _state(a, create=True)
+    st["rounds"] = [r for r in st["rounds"] if r["round"] != a.round]
+    st["rounds"].append(dict(round=a.round, action=a.action, errors=a.errors, warns=a.warns or 0, verdict=a.verdict,
+                             note=a.note or "", time=datetime.datetime.now().strftime("%H:%M:%S")))
+    st["rounds"].sort(key=lambda r: r["round"])
+    if a.verdict == "keep":
+        st["best"] = a.round
+    if a.budget:
+        st["budget"] = a.budget
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=1)
+    return cmd_status(a)
+
+
+def cmd_status(a):
+    st, p = _state(a)
+    if a.budget:
+        st["budget"] = a.budget
+    rounds, budget = st["rounds"], st.get("budget")
+    flat = 0
+    for r in reversed(rounds):
+        if r["verdict"] == "keep":
+            break
+        flat += 1
+    say("轮次 %d%s   当前最佳：第 %s 轮%s   日志：%s" % (
+        len(rounds), ("/%d" % budget) if budget else "", st.get("best") or "—",
+        ("   连续 %d 轮无改进" % flat) if flat else "", p))
+    for r in rounds[-6:]:
+        say("  第 %d 轮  %-8s error %d   %s" % (r["round"], {"keep": "保留", "rollback": "回滚", "stop": "停"}.get(r["verdict"], r["verdict"]),
+                                               r.get("errors", 0), r["action"]))
+    last = rounds[-1] if rounds else None
+    if budget and len(rounds) >= budget:
+        say("→ 预算用完：交付 best/ 里的版本，停。")
+    elif flat >= 2:
+        say("→ 连续 2 轮没有保留下来的改进：停。回报是递减的，继续改多半是换个样子而不是更好。")
+    elif last and last["verdict"] == "stop":
+        say("→ 已标记停止。")
+    elif last and last.get("errors", 0) == 0 and last["verdict"] == "keep":
+        say("→ 硬错误已清零。接下来由评审者（不是生成者）决定：说不出「改哪个元素、为什么改」就停。")
+    elif last:
+        say("→ 继续：下一轮只改一类问题。")
+    else:
+        say("→ 还没有轮次。先 render + check，再记第 1 轮。")
+    return 0
+
+
+def cmd_snapshot(a):
+    st, p = _state(a, create=True)
+    files = _expand(a.files)
+    if not files:
+        fail("没有要保存的文件")
+    os.makedirs(os.path.join(a.dir, "best"), exist_ok=True)
+    for f in files:
+        shutil.copyfile(f, os.path.join(a.dir, "best", os.path.basename(f)))
+    st["snapshot"] = len(st["rounds"])
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=1)
+    say("✓ 已存入 %s（第 %d 轮）：%s" % (os.path.join(a.dir, "best"), len(st["rounds"]), "、".join(os.path.basename(f) for f in files)))
+    return 0
+
+
+# ------------------------------------------------------------------ 入口
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="forge.py", description="代码生图的闭环工具箱")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("doctor", help="检查环境，给出观察路径建议")
+    s.add_argument("--probe", action="store_true", help="实际渲染并测量一张小图，验证整条链路")
+    s.set_defaults(fn=cmd_doctor)
+    s = sub.add_parser("init", help="从模板起步")
+    s.add_argument("--asset", required=True, choices=["poster", "icon", "texture", "infographic"])
+    s.add_argument("--dir", default=".")
+    s.set_defaults(fn=cmd_init)
+    s = sub.add_parser("render", help="SVG → PNG")
+    s.add_argument("svg")
+    s.add_argument("-o", "--out")
+    s.add_argument("-s", "--scale", type=float, default=1.0)
+    s.set_defaults(fn=cmd_render)
+    s = sub.add_parser("measure", help="让浏览器回传每个元素的真实包围盒")
+    s.add_argument("svg")
+    s.add_argument("-o", "--out")
+    s.set_defaults(fn=cmd_measure)
+    s = sub.add_parser("check", help="硬规则 + 逐图断言")
+    s.add_argument("svg")
+    s.add_argument("--spec")
+    s.add_argument("--metrics", help="已有的 measure 输出（可省一次浏览器调用）")
+    s.add_argument("--static", action="store_true", help="不用浏览器，纯静态近似")
+    s.add_argument("--json")
+    s.add_argument("--brief", action="store_true")
+    s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("table", help="元素表")
+    s.add_argument("svg")
+    s.add_argument("--spec")
+    s.add_argument("--static", action="store_true")
+    s.add_argument("--at", help="哪个元素盖住了这个点，如 400,300")
+    s.add_argument("--select", help="只列某些元素：#id · g:组 · .class · text · rect")
+    s.add_argument("--sort", choices=["area", "y", "x"], default="area")
+    s.add_argument("--limit", type=int, default=40)
+    s.set_defaults(fn=cmd_table)
+    s = sub.add_parser("ascii", help="字符画：给纯文本模型看大致版面")
+    s.add_argument("src", help="SVG 或 PNG")
+    s.add_argument("--cols", type=int, default=72)
+    s.add_argument("--region", help="x0,y0,x1,y1（画布坐标）")
+    s.set_defaults(fn=cmd_ascii)
+    s = sub.add_parser("view", help="给看得见图的模型：裁切 / 放大 / 缩到使用尺寸 / 序号标注 / 灰度")
+    s.add_argument("src", help="SVG 或 PNG")
+    s.add_argument("--size", help="src 是 PNG 且要用 --crop 时，给出画布逻辑尺寸 WxH")
+    s.add_argument("--crop", help="x0,y0,x1,y1（画布坐标）")
+    s.add_argument("--zoom", type=int, default=1)
+    s.add_argument("--thumb", help="WxH：缩到不超过这个尺寸")
+    s.add_argument("--ids", action="store_true", help="画出元素序号与包围盒")
+    s.add_argument("--select", help="配合 --ids 只标某些元素")
+    s.add_argument("--static", action="store_true")
+    s.add_argument("--gray", action="store_true")
+    s.add_argument("-o", "--out")
+    s.set_defaults(fn=cmd_view)
+    s = sub.add_parser("stats", help="墨量 / 分区 / 色数 / 熵 / 改动范围")
+    s.add_argument("src", help="PNG（或 SVG）")
+    s.add_argument("--grid", default="3x3")
+    s.add_argument("--diff", help="与这张图比较，看改动落在哪")
+    s.add_argument("--json")
+    s.set_defaults(fn=cmd_stats)
+    s = sub.add_parser("collide", help="文字背后是不是花纹（像素级）")
+    s.add_argument("svg")
+    s.add_argument("--spec")
+    s.add_argument("-o", "--out")
+    s.set_defaults(fn=cmd_collide)
+    s = sub.add_parser("brief", help="评审简报：只列事实，交给独立评审者")
+    s.add_argument("svg")
+    s.add_argument("--spec")
+    s.add_argument("--static", action="store_true")
+    s.set_defaults(fn=cmd_brief)
+    s = sub.add_parser("isolate", help="只渲染 / 隐藏某些图层")
+    s.add_argument("svg")
+    s.add_argument("--only")
+    s.add_argument("--hide")
+    s.add_argument("-s", "--scale", type=float, default=1.0)
+    s.add_argument("-o", "--out")
+    s.set_defaults(fn=cmd_isolate)
+    s = sub.add_parser("sheet", help="拼图总览 + 相似度")
+    s.add_argument("images", nargs="+")
+    s.add_argument("--cols", type=int, default=4)
+    s.add_argument("--cell", type=int, default=360)
+    s.add_argument("--diversity", action="store_true")
+    s.add_argument("-o", "--out")
+    s.set_defaults(fn=cmd_sheet)
+    s = sub.add_parser("tiletest", help="无缝检测 + 平铺预览")
+    s.add_argument("png")
+    s.add_argument("--tiles", type=int, default=2)
+    s.add_argument("-o", "--out")
+    s.set_defaults(fn=cmd_tiletest)
+    s = sub.add_parser("log", help="记一轮")
+    s.add_argument("--round", type=int, required=True)
+    s.add_argument("--action", required=True, help="这一轮只改了什么")
+    s.add_argument("--errors", type=int, default=0)
+    s.add_argument("--warns", type=int, default=0)
+    s.add_argument("--verdict", choices=["keep", "rollback", "stop"], default="keep")
+    s.add_argument("--note")
+    s.add_argument("--budget", type=int, help="总轮次预算，写一次即可")
+    s.add_argument("--dir", default=".")
+    s.set_defaults(fn=cmd_log)
+    s = sub.add_parser("status", help="轮次、最佳、是否该停")
+    s.add_argument("--budget", type=int)
+    s.add_argument("--dir", default=".")
+    s.set_defaults(fn=cmd_status)
+    s = sub.add_parser("snapshot", help="把当前版本存为最佳")
+    s.add_argument("files", nargs="+")
+    s.add_argument("--dir", default=".")
+    s.set_defaults(fn=cmd_snapshot)
+
+    a = ap.parse_args(argv)
+    for p in ("svg", "src", "png"):
+        path = getattr(a, p, None)
+        if path and not os.path.isfile(path):
+            fail("找不到文件：%s" % path)
+    try:
+        return a.fn(a) or 0
+    except (ValueError, RuntimeError) as e:
+        fail(str(e))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

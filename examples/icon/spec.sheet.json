@@ -1,0 +1,24 @@
+{
+  "asset": "icon-sheet",
+  "use": {
+    "sizes": [[744, 144]],
+    "medium": "整套图标总览（每个图标放大 4 倍）"
+  },
+  "canvas": {"w": 744, "h": 144},
+  "rules": {
+    "margin": 0.02,
+    "min_font": 0,
+    "max_elements": 24,
+    "max_colors": 2
+  },
+  "assert": [
+    {"type": "count", "a": ".icon", "n": 6, "why": "整套六个图标都在总览里"},
+    {"type": "inside", "a": ".icon", "b": "safe", "why": "每个图标都落在自己的格子里"},
+    {"type": "stroke_in", "a": "path", "values": [8], "why": "放大 4 倍后线宽是 8：整套一致"}
+  ],
+  "forbid": [
+    "图标之间视觉重量相差悬殊",
+    "格子里的图标不居中"
+  ],
+  "budget": {"rounds": 2}
+}

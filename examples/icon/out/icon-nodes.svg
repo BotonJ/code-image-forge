@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" width="24" height="24" role="img">
+<title>icon nodes</title>
+<desc>图标 nodes · 圆文法：半径 ∈ {8,4,2,1}，线宽 2</desc>
+<rect id="bg" x="0" y="0" width="24" height="24" fill="#f7f8fa"/>
+<g id="i-nodes" class="icon"><path id="p-nodes" d="M10,7L14,7M8.34,9.68L10.66,14.32M15.66,9.68L13.34,14.32M5,7a2,2 0 1 0 4,0a2,2 0 1 0 -4,0zM15,7a2,2 0 1 0 4,0a2,2 0 1 0 -4,0zM10,17a2,2 0 1 0 4,0a2,2 0 1 0 -4,0z" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

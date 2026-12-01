@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" width="24" height="24" role="img">
+<title>icon eye</title>
+<desc>图标 eye · 圆文法：半径 ∈ {8,4,2,1}，线宽 2</desc>
+<rect id="bg" x="0" y="0" width="24" height="24" fill="#f7f8fa"/>
+<g id="i-eye" class="icon"><path id="p-eye" d="M5,12A8,8 0 0 1 19,12M19,12A8,8 0 0 1 5,12M10,12a2,2 0 1 0 4,0a2,2 0 1 0 -4,0z" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

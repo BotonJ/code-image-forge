@@ -1,0 +1,15 @@
+{
+ "rounds": [
+  {
+   "round": 1,
+   "action": "六个图标：半径只取 8/4/2/1，线宽 2。校验零错误；16px 缩略下仍可辨",
+   "errors": 0,
+   "warns": 0,
+   "verdict": "keep",
+   "note": "",
+   "time": "23:15:19"
+  }
+ ],
+ "best": 1,
+ "budget": 3
+}

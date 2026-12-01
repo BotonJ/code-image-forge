@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" width="24" height="24" role="img">
+<title>icon key</title>
+<desc>图标 key · 圆文法：半径 ∈ {8,4,2,1}，线宽 2</desc>
+<rect id="bg" x="0" y="0" width="24" height="24" fill="#f7f8fa"/>
+<g id="i-key" class="icon"><path id="p-key" d="M4,12a4,4 0 1 0 8,0a4,4 0 1 0 -8,0zM7,12a1,1 0 1 0 2,0a1,1 0 1 0 -2,0zM12,12L20,12M16,12L16,15M19,12L19,15" fill="none" stroke="#161f3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

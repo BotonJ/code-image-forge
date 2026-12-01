@@ -1,0 +1,3 @@
+# 字节原样入库、原样检出。系统级 core.autocrlf=true 会在 checkout 时改写行尾，
+# 让提交信息里记录的 sha256 与工作区对不上；技能目录里 LF 与 CRLF 的文件并存，也不该被悄悄统一。
+* -text
