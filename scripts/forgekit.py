@@ -1099,16 +1099,18 @@ def _backdrop(text_el, els, bg):
     return base, container, cover
 
 
-DEFAULT_RULES = dict(min_contrast=4.5, min_contrast_large=3.0, margin=0.04, max_colors=5, max_elements=80,
-                     min_font=12, grid=0, bleed=[])
+DEFAULT_RULES = dict(min_contrast=4.5, min_contrast_large=3.0, margin=0.04, max_colors=5, max_elements=300,
+                     max_bytes=256 * 1024, min_font=12, grid=0, bleed=[])
 
 
-def run_rules(els, W, H, spec=None, source="browser", unseen=()):
+def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None):
     """硬规则 + spec 里的逐图断言。返回 (issues, info)。
-    sev: error 必须修；warn 逐条判断；info 只报数，供评审参考。不打总分——分数会把不同性质的问题混成一个数。"""
+    sev: error 必须修；warn 逐条判断；info 只报数，供评审参考。不打总分——分数会把不同性质的问题混成一个数。
+    pixels：浏览器模式下每条文字的墨迹统计（text_pixels()），有时对比度 / outside / 压花纹按像素定，包围盒只做预筛。"""
     spec = spec or {}
     rules = dict(DEFAULT_RULES)
     rules.update(spec.get("rules") or {})
+    pixels = pixels or {}
     issues, info = [], {}
     fg = [e for e in els if not e.get("is_bg") and e["tag"] != "g"]
     bg = spec.get("_bg", (255, 255, 255))
@@ -1202,7 +1204,11 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=()):
     if len(cols) > rules["max_colors"]:
         add("warn", "W_PALETTE", "用了 %d 种填充色，超过上限 %d：%s" % (len(cols), rules["max_colors"], " ".join(R.rgb_to_hex(c) for c in cols)), None)
     if len(shapes) > rules["max_elements"]:
-        add("warn", "W_COUNT", "图元 %d 个，超过上限 %d——先问哪些能合并成一条 path 或干脆删掉" % (len(shapes), rules["max_elements"]), None)
+        add("warn", "W_COUNT", "图元 %d 个，超过上限 %d——逐点成元素是失控：合并成一条 path 或干脆删掉" % (len(shapes), rules["max_elements"]), None)
+    if svg_bytes and svg_bytes > rules["max_bytes"]:     # 体积与个数是两回事：一条 path 也能有几百 KB
+        kb = lambda v: ("%.1f" if v < 10 * 1024 else "%.0f") % (v / 1024.0)
+        add("warn", "W_BYTES", "文件 %s KB，超过上限 %s KB——坐标最多两位小数、合并图元、别嵌位图" % (
+            kb(svg_bytes), kb(rules["max_bytes"])), None)
     if rules["grid"]:
         g, off = float(rules["grid"]), 0
         for e in shapes:
@@ -1216,12 +1222,16 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=()):
     fonts = sorted({round(e["font"], 1) for e in texts if e["font"]}, reverse=True)
     info["fonts"] = fonts
     if texts:
-        big = max(texts, key=lambda e: (e["font"] or 0))
-        share = (big["bbox"][2] - big["bbox"][0]) / W
-        info["dominant"] = "%s 宽度占画布 %.0f%%" % (big["key"], 100 * share)
-        info["dominant_share"] = round(share, 3)
-        rest = [f for f in fonts if f < (big["font"] or 0)]
-        info["type_ratio"] = round(big["font"] / rest[0], 2) if rest and rest[0] else None
+        # 最大字号与最宽文字是两件事（序号「01」字号最大，标题最宽），都报，不替评审者选
+        share = lambda e: (e["bbox"][2] - e["bbox"][0]) / W
+        big = max(texts, key=lambda e: (e["font"] or 0, share(e)))
+        wide = max(texts, key=lambda e: (share(e), e["font"] or 0))
+        info["largest_font"] = dict(key=big["key"], font=big["font"], share=round(share(big), 3))
+        info["widest"] = dict(key=wide["key"], font=wide["font"], share=round(share(wide), 3))
+        rest = [f for f in fonts if f < (wide["font"] or 0)]
+        info["type_ratio"] = round(wide["font"] / rest[0], 2) if rest and rest[0] else None
+        info["dominant"] = "%s 宽度占画布 %.0f%%" % (wide["key"], 100 * share(wide))
+        info["dominant_share"] = info["widest"]["share"]
     info["shape_count"] = len(shapes)
     info["reuse"] = ""
     if shapes:
@@ -1236,15 +1246,16 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=()):
     for a in spec.get("assert") or []:
         typ = a.get("type", "")
         name = "%s %s %s" % (a.get("a"), {"inside": "在…之内", "outside": "不碰", "gap": "间距≥%s" % a.get("min"),
-                                        "align": "对齐", "order": "位于…", "size_min": "不小于", "count": "数量",
-                                        "font_min": "字号≥%s" % a.get("min"), "stroke_in": "线宽∈%s" % a.get("values"),
+                                        "inset": "在…之内且边距≥%s" % a.get("min"), "align": "对齐", "order": "位于…",
+                                        "size_min": "不小于", "count": "数量", "font_min": "字号≥%s" % a.get("min"),
+                                        "font_max": "字号≤%s" % a.get("max"), "stroke_in": "线宽∈%s" % a.get("values"),
                                         "pair_gap": "逐对间距≥%s" % a.get("min")}.get(typ, typ), a.get("b", ""))
         try:
             A = select(els, a.get("a", "*"))
             if A is None:
                 add("error", "E_ASSERT", "断言「%s」里的选择器无法识别：%s" % (name, a.get("a")))
                 continue
-            if typ in ("inside", "outside", "gap", "align", "order"):
+            if typ in ("inside", "outside", "gap", "inset", "align", "order"):
                 B = a.get("b", "canvas")
                 if B in ("canvas", "safe"):
                     bbox_b = [0, 0, W, H] if B == "canvas" else safe
@@ -1261,8 +1272,24 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=()):
                         add("error", "E_ASSERT_INSIDE", "%s 没有完整落在 %s 内 [%s]" % (e["key"], B, _fmt(e["bbox"])), e["key"])
                     elif typ == "outside" and inter(fit(e), bbox_b) > float(a.get("tol", 0.0)):
                         add("error", "E_ASSERT_OUTSIDE", "%s 与 %s 相交 [%s]" % (e["key"], B, _fmt(e["bbox"])), e["key"])
-                    elif typ == "gap" and gap(e["bbox"], bbox_b) < float(a.get("min", 0)):
-                        add("error", "E_ASSERT_GAP", "%s 与 %s 的间距 %.0f < %s" % (e["key"], B, gap(e["bbox"], bbox_b), a.get("min")), e["key"])
+                    elif typ == "gap":
+                        d = gap(e["bbox"], bbox_b)
+                        if d < float(a.get("min", 0)):
+                            hint = ""
+                            if inside(e["bbox"], bbox_b, 0.5):    # 嵌套的两个框 gap 恒为 0：多半是想写「带内边距的包含」
+                                hint = "——%s 已经在 %s 里面，gap 恒为 0。想表达「带内边距的包含」改用 inset；想让两者分开，那是版面错了" % (e["key"], B)
+                            add("error", "E_ASSERT_GAP", "%s 与 %s 的间距 %.0f < %s%s" % (e["key"], B, d, a.get("min"), hint), e["key"])
+                    elif typ == "inset":
+                        sides = a.get("sides") or ["left", "top", "right", "bottom"]
+                        if not inside(fit(e), bbox_b, float(a.get("tol", 0.5))):
+                            add("error", "E_ASSERT_INSET", "%s 没有完整落在 %s 内 [%s]——inset 要求 a 在 b 里面" % (e["key"], B, _fmt(e["bbox"])), e["key"])
+                        else:
+                            eb = fit(e)
+                            d = {"left": eb[0] - bbox_b[0], "top": eb[1] - bbox_b[1], "right": bbox_b[2] - eb[2], "bottom": bbox_b[3] - eb[3]}
+                            for s in sides:
+                                if d[s] < float(a.get("min", 0)):
+                                    add("error", "E_ASSERT_INSET", "%s 距 %s 的%s边 %.0fpx < %s" % (
+                                        e["key"], B, {"left": "左", "top": "上", "right": "右", "bottom": "下"}.get(s, s), d[s], a.get("min")), e["key"])
                     elif typ == "align":
                         edge, tol = a.get("edge", "left"), float(a.get("tol", 1.0))
                         va = {"left": e["bbox"][0], "center": (e["bbox"][0] + e["bbox"][2]) / 2, "right": e["bbox"][2],

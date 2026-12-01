@@ -156,13 +156,18 @@ def print_issues(issues, brief=False):
 
 def print_info(info):
     parts = []
-    if info.get("dominant"):
+    if info.get("widest"):
+        w, b = info["widest"], info.get("largest_font") or {}
         ratio = info.get("type_ratio")
-        parts.append("最大文字 %s；与次级字号相差 %s 倍" % (info["dominant"], ("%.1f" % ratio) if ratio else "—"))
+        s = "最宽文字 %s（占画布 %.0f%%，字号 %s%s）" % (w["key"], 100 * w["share"], R.num(w["font"]),
+                                                  "，是次级字号的 %.1f 倍" % ratio if ratio else "")
+        if b and b.get("key") != w["key"]:
+            s += "；最大字号 %s（%spx，占画布 %.0f%%）" % (b["key"], R.num(b["font"]), 100 * b["share"])
+        parts.append(s)
     if info.get("fonts"):
         parts.append("字号阶梯 " + "/".join(R.num(f) for f in info["fonts"]))
     if info.get("shape_count") is not None:
-        parts.append("图元 %d 个，%s" % (info["shape_count"], info.get("reuse", "")))
+        parts.append("图元 %d 个%s" % (info["shape_count"], "，" + info["reuse"] if info.get("reuse") else ""))
     if info.get("palette"):
         parts.append("填充色 " + info["palette"])
     parts.append("背景 %s" % info.get("bg", ""))
@@ -280,7 +285,7 @@ def cmd_measure(a):
 def cmd_check(a):
     spec = load_spec(a.svg, a.spec)
     g = geometry(a.svg, spec, static=a.static, metrics=a.metrics)
-    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])
+    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(dict(file=os.path.basename(a.svg), size=[g["W"], g["H"]], source=g["source"], bg=info.get("bg"),
@@ -317,7 +322,7 @@ def _row(n, e):
 def cmd_table(a):
     spec = load_spec(a.svg, a.spec)
     g = geometry(a.svg, spec, static=a.static)
-    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])      # 为了在表里填上对比度
+    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))      # 为了在表里填上对比度
     items = list(enumerate(numbered(g), 1))
     if a.select:
         keys = {e["key"] for e in (K.select(g["els"], a.select) or [])}
@@ -497,7 +502,7 @@ def _collide_rows(svg_path, spec, g, hidden_png):
 def cmd_collide(a):
     spec = load_spec(a.svg, a.spec)
     g = geometry(a.svg, spec, static=False)
-    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])
+    K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))
     hidden = a.out or derived(os.path.splitext(a.svg)[0] + ".png", "no-text")
     try:
         rows = _collide_rows(a.svg, spec, g, hidden)
@@ -519,7 +524,7 @@ def cmd_brief(a):
     """评审简报：只列事实，不带生成器的理由——交给一个没看过生成过程的评审者。"""
     spec = load_spec(a.svg, a.spec)
     g = geometry(a.svg, spec, static=a.static)
-    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"])
+    issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], svg_bytes=os.path.getsize(a.svg))
     use = spec.get("use") or {}
     say("评审简报  %s   %s×%s   几何来源：%s" % (os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
                                           "浏览器实测" if g["source"] == "browser" else "静态近似"))
