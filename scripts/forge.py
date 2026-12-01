@@ -45,6 +45,7 @@ import os
 import shutil
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,8 +91,20 @@ def load_spec(svg_path, explicit):
         fail("spec 读取失败（%s）：%s" % (p, e))
 
 
+def _strict_xml(svg_path):
+    """浏览器容错，设计软件不容错：先按 XML 严格解析一遍，不合法就不往下走。
+    必须喂字节——带 encoding 声明的字符串 ElementTree 不收。"""
+    with open(svg_path, "rb") as f:
+        raw = f.read()
+    try:
+        ET.fromstring(raw)
+    except ET.ParseError as e:
+        fail("SVG 不是合法的 XML——浏览器容错，Illustrator / Figma / Inkscape 打不开：%s（%s）" % (e, os.path.basename(svg_path)))
+
+
 def geometry(svg_path, spec, static=False, metrics=None):
     """元素几何：有浏览器就实测，否则静态近似。返回 dict(els, W, H, source, unseen)。"""
+    _strict_xml(svg_path)
     data, unseen = None, []
     if metrics:
         try:
