@@ -136,14 +136,50 @@ def geometry(svg_path, spec, static=False, metrics=None):
     return dict(els=els, W=W, H=H, source=source, unseen=unseen, unverified=data.get("unverified") or [])
 
 
-def analyze(svg_path, spec, static=False, metrics=None):
-    """check / table / brief 共用的流程：几何 → spec 校验 → 硬规则与断言。返回 (g, issues, info)。"""
+def pixel_pass(svg_path, g, spec):
+    """像素层（需要浏览器）：原图、去文字图、以及「去文字再去 B」的图各渲染一份，逐条文字统计墨迹下面是什么。
+    B 取自 outside 断言的 b。返回 (stats, over)；渲染不了就抛异常，由 analyze() 决定怎么报。"""
+    targets = []
+    for a in spec.get("assert") or []:
+        if isinstance(a, dict) and a.get("type") == "outside" and a.get("b") and a.get("b") not in ("canvas", "safe") \
+                and a["b"] not in targets:
+            targets.append(a["b"])
+    groups = [[]] + [["text"]] + [["text", t] for t in targets[:6]]
+    css = [", ".join(K.selector_css(s) for s in grp) for grp in groups]
+    try:
+        bmps = K.render_variants(svg_path, css)          # 一次调用、上下堆在一页里
+    except RuntimeError:                                 # 窗口被钳制放不下：退回逐个渲染
+        d, bmps = tempfile.mkdtemp(prefix="forge-px-"), []
+        try:
+            for i, c in enumerate(css):
+                p = os.path.join(d, "v%d.png" % i)
+                K.render(svg_path, p, 1.0, css=c)
+                bmps.append(K.Bitmap.load(p))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    return K.text_pixels(g, bmps[0], bmps[1], dict(zip(targets, bmps[2:])))
+
+
+def analyze(svg_path, spec, static=False, metrics=None, want_pixels=True):
+    """check / table / brief 共用的流程：几何 → spec 校验 → 像素层（有浏览器时）→ 硬规则与断言。返回 (g, issues, info)。"""
     g = geometry(svg_path, spec, static=static, metrics=metrics)
     v = K.validate_spec(spec)
+    px, over, note = None, None, None
+    if want_pixels and g["source"] == "browser":         # 包围盒会说谎：稀疏的大 path、斜线、圆。有浏览器就看像素
+        if not K.find_browser():
+            note = "没有浏览器可用，像素层没做——对比度 / 压花纹 / outside 是按包围盒估计的"
+        else:
+            try:
+                px, over = pixel_pass(svg_path, g, spec)
+            except Exception as e:                       # 浏览器模式却没做成像素层：必须说出来，不能悄悄退回包围盒
+                note = "像素层没做成（%s）——对比度 / 压花纹 / outside 是按包围盒估计的" % e
     issues, info = K.run_rules(g["els"], g["W"], g["H"], spec, g["source"], g["unseen"], unverified=g.get("unverified", ()),
-                               svg_bytes=os.path.getsize(svg_path), skip=v["skip"])
+                               svg_bytes=os.path.getsize(svg_path), skip=v["skip"], pixels=px, pixels_out=over)
+    if note:
+        issues = [dict(sev="warn", code="W_NO_PIXELS", msg=note, el=None)] + issues
     info["assert_total"] = v["total"]
     info["unchecked"] = v["unchecked"] + info.get("unchecked", [])
+    info["pixels"] = bool(px)
     return g, v["issues"] + issues, info
 
 
@@ -325,9 +361,9 @@ def cmd_check(a):
     if a.brief:
         n_err = print_issues(issues, brief=True)
     else:
-        say("硬校验  %s   画布 %s×%s   几何来源：%s   spec：%s" % (
+        say("硬校验  %s   画布 %s×%s   几何来源：%s%sspec：%s" % (
             os.path.basename(a.svg), R.num(g["W"]), R.num(g["H"]),
-            "浏览器实测" if g["source"] == "browser" else "静态近似", _spec_status(has_spec, info)))
+            "浏览器实测" if g["source"] == "browser" else "静态近似", "+像素 " if info.get("pixels") else "", _spec_status(has_spec, info)))
         say("-" * 72)
         if not issues:
             say("✓ 没有发现问题")
@@ -528,7 +564,7 @@ def _collide_rows(svg_path, spec, g, hidden_png):
 
 def cmd_collide(a):
     spec = load_spec(a.svg, a.spec)
-    g, _, _ = analyze(a.svg, spec)
+    g, _, _ = analyze(a.svg, spec, want_pixels=False)       # collide 自己渲染去文字图，这里不用再做一遍像素层
     hidden = a.out or derived(os.path.splitext(a.svg)[0] + ".png", "no-text")
     try:
         rows = _collide_rows(a.svg, spec, g, hidden)
@@ -816,7 +852,8 @@ def _self_cases():
         never=["E_CONTRAST", "E_ASSERT_OUTSIDE", "I_TEXT_OVER_ART"])
     add("F3", "文字真压在合并 path 的实心部分：必须报", "sparse-merged-bad.svg", "sparse-merged-bad.json", b=True,
         want=["E_CONTRAST", "E_ASSERT_OUTSIDE"])
-    add("F4", "被矩形 clipPath 裁住的部分不算越界", "clip-group.svg", b=True, never=["E_OUT", "W_MARGIN", "W_CLIP_UNCHECKED"])
+    add("F4", "被矩形 clipPath 裁住的部分不算越界（除此之外零问题）", "clip-group.svg", b=True, never=["E_OUT", "W_MARGIN", "W_CLIP_UNCHECKED"],
+        checks=[quiet])
     add("F4", "裁剪框自己也出了画布：仍要报越界", "clip-outside.svg", b=True, want=[("E_OUT", "sun")])
     add("F4", "非矩形裁剪记为未检查", "clip-complex.svg", b=True, want=["W_CLIP_UNCHECKED"])
     add("F5", "贴边通栏算背景：不报边距，色带上的字按色带算对比度", "two-tone.svg", static=True,

@@ -5,5 +5,5 @@
     <circle id="sun" cx="200" cy="160" r="120" fill="#f5c211"/>
     <line id="ray" x1="0" y1="180" x2="500" y2="60" stroke="#111111" stroke-width="2"/>
   </g>
-  <text id="t-1" x="60" y="90" font-size="24" fill="#111111">裁剪框也出了画布</text>
+  <text id="t-1" x="50" y="80" font-size="24" fill="#111111">裁剪框也出了画布</text>
 </svg>

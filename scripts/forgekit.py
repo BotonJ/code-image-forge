@@ -603,6 +603,42 @@ def measure(svg_path, css="", timeout=60):
     return json.loads(m.group(1))
 
 
+def render_variants(svg_path, hide, timeout=90):
+    """一次浏览器调用渲染同一个 SVG 的 len(hide) 个变体：第 i 个把 hide[i] 里的选择器隐藏（visibility:hidden）。
+    给逐像素比较用：隐藏 text 看「文字背后是什么」，再隐藏某个图元看「它的墨迹在哪」。
+    变体上下堆在一页里、一次截图后切开；窗口被浏览器钳制时抛 RuntimeError，调用方退回逐个 render()。"""
+    exe = find_browser()
+    if not exe:
+        raise RuntimeError("需要浏览器")
+    text = _document(read_text(svg_path))
+    w, h = svg_size(text)
+    W, H = max(1, int(round(w))), max(1, int(round(h)))
+    base = os.path.dirname(os.path.abspath(svg_path))
+    uri = "file:///" + quote(base.replace("\\", "/"), safe="/:%") + "/"
+    css = "".join(", ".join(".v%d %s" % (i, s.strip()) for s in sel.split(",")) + "{visibility:hidden !important}"
+                  for i, sel in enumerate(hide) if sel)
+    page = ("<!doctype html><html><head><meta charset='utf-8'><base href=\"%s\"><style>"
+            "html,body{margin:0;padding:0;background:#fff}.v{display:block;width:%spx;height:%spx;overflow:hidden}"
+            ".v>svg{display:block;width:%spx;height:%spx}%s</style></head><body>%s</body></html>" % (
+                uri, R.num(w), R.num(h), R.num(w), R.num(h), css,
+                "".join('<div class="v v%d">%s</div>' % (i, text) for i in range(len(hide)))))
+    d = tempfile.mkdtemp(prefix="forge-page-")
+    hp, shot = os.path.join(d, "page.html"), os.path.join(d, "shot.png")
+    write_text(hp, page)
+    try:
+        rc, out, err = _browser_run(exe, _url(hp), ["--force-device-scale-factor=1", "--window-size=%d,%d" % (W, H * len(hide)),
+                                                     "--virtual-time-budget=1500", "--screenshot=" + shot], timeout)
+        if not os.path.isfile(shot):
+            raise RuntimeError("浏览器渲染失败（rc=%s）：%s" % (rc, (err or out)[-400:]))
+        bmp = Bitmap.load(shot)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    if bmp.w < W or bmp.h < H * len(hide):
+        raise RuntimeError("浏览器窗口被钳制到 %d×%d，放不下 %d 个变体" % (bmp.w, bmp.h, len(hide)))
+    return [Bitmap(W, H, b"".join(bmp.px[((i * H + y) * bmp.w) * 3:((i * H + y) * bmp.w + W) * 3] for y in range(H)))
+            for i in range(len(hide))]
+
+
 # ------------------------------------------------------------------ 静态解析（无浏览器时的近似）
 _NS = "{http://www.w3.org/2000/svg}"
 _SKIP = {"defs", "symbol", "clipPath", "mask", "marker", "pattern", "style", "title", "desc", "metadata",
@@ -1124,6 +1160,11 @@ def art_overlap(tb, o):
     return inter(tb, box)
 
 
+def same_bucket(a, b):
+    """两个颜色是否落在同一个 16 级颜色桶里（渲染出来的颜色与属性写的颜色未必逐位相同）。"""
+    return bool(a and b) and (a[0] >> 4, a[1] >> 4, a[2] >> 4) == (b[0] >> 4, b[1] >> 4, b[2] >> 4)
+
+
 def ink_box(e):
     """包围盒路径下估的墨迹范围：文字框是字体的整行高（约 1.3–1.45em），墨迹只占中间。
     上下各收 15% 再做相交测试。这是等 F9（measureText 的 actualBoundingBox）落地前的权宜办法。"""
@@ -1304,10 +1345,12 @@ def validate_spec(spec):
     return dict(issues=issues, skip=skip, total=len(asserts), unchecked=unchecked)
 
 
-def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None, skip=(), unverified=()):
+def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, svg_bytes=None, skip=(), unverified=(),
+              pixels_out=None):
     """硬规则 + spec 里的逐图断言。返回 (issues, info)。
     sev: error 必须修；warn 逐条判断；info 只报数，供评审参考。不打总分——分数会把不同性质的问题混成一个数。
-    pixels：浏览器模式下每条文字的墨迹统计（text_pixels()），有时对比度 / outside / 压花纹按像素定，包围盒只做预筛。
+    pixels：浏览器模式下每条文字的墨迹统计（text_pixels()），有时对比度 / 伸出容器 / 压花纹 / outside 按像素定，包围盒只做预筛。
+    pixels_out：outside 断言里「文字墨迹 × B 的墨迹」的重叠像素数，按 B 的选择器分组。
     skip：validate_spec 判定没法查的断言序号；info.unchecked 记下每条没查的断言和原因，表头要如实报。
     unverified：measure() 报回来的算不准的裁剪（W_CLIP_UNCHECKED）。"""
     spec = spec or {}
@@ -1361,6 +1404,13 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
     texts = [e for e in texts if not e.get("hidden")]
     for i, a in enumerate(texts):
         for b in texts[i + 1:]:
+            pa, pb = pixels.get(a["key"]) or {}, pixels.get(b["key"]) or {}
+            if pa.get("ink") and pb.get("ink"):            # 像素层：墨迹框相交就是真撞上，不需要"半个字高"的补丁
+                ba, bb = pa["box"], pb["box"]
+                ov, small = inter(ba, bb), min(area(ba), area(bb)) or 1.0
+                if ov > 0.10 * small:
+                    add("error", "E_TEXT_OVERLAP", "文字「%s」与「%s」的墨迹重叠 %.0f%%" % (_t(a), _t(b), 100 * ov / small), [a["key"], b["key"]])
+                continue
             ov = inter(a["bbox"], b["bbox"])
             small = min(area(a["bbox"]), area(b["bbox"])) or 1.0
             oy = min(a["bbox"][3], b["bbox"][3]) - max(a["bbox"][1], b["bbox"][1])       # 纵向交叠
@@ -1375,31 +1425,74 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
         if not e["fill"]:
             add("warn", "W_TEXT_FILL", "「%s」的文字颜色无法确定（渐变或未设置）" % _t(e), e["key"])
             continue
-        back, container, cover = _backdrop(e, els, bg)
-        col = composite(e["fill"], back, e["alpha"])
+        p = pixels.get(e["key"])
         need = rules["min_contrast_large"] if (e["font"] or 0) >= 24 else rules["min_contrast"]
-        c = R.contrast(col, back)
-        e["contrast"], e["backdrop"] = round(c, 2), back
-        if c < need:
-            add("error", "E_CONTRAST", "「%s」对比度 %.2f < %.1f（%s 对 %s）" % (_t(e), c, need, R.rgb_to_hex(col), R.rgb_to_hex(back)), e["key"])
-        if container is not None and cover < 0.995:
-            out = 100 * (1 - cover)
-            spilled = "" if R.contrast(composite(e["fill"], bg, e["alpha"]), bg) >= need else "；伸出部分落在 %s 上，看不清" % R.rgb_to_hex(bg)
-            code, sev = ("E_TEXT_SPILL", "error") if out > 15 else ("W_TEXT_SPILL", "warn")
-            add(sev, code, "「%s」伸出了 %s（%.0f%% 在外面）%s" % (_t(e), container["key"], out, spilled), e["key"])
+        if p is not None and not p.get("ink"):             # 像素层：原图与去文字图在它的位置上完全一样
+            dom = p.get("dom")
+            if dom and R.contrast(composite(e["fill"], dom, e["alpha"]), dom) < need:
+                add("error", "E_CONTRAST", "「%s」与背后的颜色相同（对比度 %.2f < %.1f，%s 对 %s）——在渲染图里看不见" % (
+                    _t(e), R.contrast(composite(e["fill"], dom, e["alpha"]), dom), need,
+                    R.rgb_to_hex(composite(e["fill"], dom, e["alpha"])), R.rgb_to_hex(dom)), e["key"])
+            else:
+                add("warn", "W_TEXT_INVISIBLE", "「%s」在渲染图里看不见：被后画的图元盖住了（它所在的位置是 %s）" % (
+                    _t(e), R.rgb_to_hex(dom) if dom else "未知颜色"), e["key"])
+            continue
+        back, container, cover = _backdrop(e, els, bg)
+        if p:                                               # 像素层：对比度按墨迹下实际的颜色算（F3）
+            back = p["dom"]
+            worst, worst_c = None, None
+            for c_rgb in p["colors"]:
+                ratio = R.contrast(composite(e["fill"], c_rgb, e["alpha"]), c_rgb)
+                if worst is None or ratio < worst:
+                    worst, worst_c = ratio, c_rgb
+            c = worst if worst is not None else R.contrast(composite(e["fill"], back, e["alpha"]), back)
+            e["contrast"], e["backdrop"] = round(c, 2), back
+            if c < need:
+                add("error", "E_CONTRAST", "「%s」对比度 %.2f < %.1f（%s 对 %s）" % (
+                    _t(e), c, need, R.rgb_to_hex(composite(e["fill"], worst_c, e["alpha"])), R.rgb_to_hex(worst_c)), e["key"])
+            if p["spill"] > 0.02:                           # 墨迹跨在几种平色底上 = 伸出了容器，不依赖容器的包围盒
+                parts = "、".join("%.0f%% 在 %s 上" % (100 * s, R.rgb_to_hex(c_)) for c_, s in p["flat_ink"][:3])
+                dark = [c_ for c_, s in p["flat_ink"][1:3] if R.contrast(composite(e["fill"], c_, e["alpha"]), c_) < need]
+                code, sev = ("E_TEXT_SPILL", "error") if p["spill"] > 0.15 else ("W_TEXT_SPILL", "warn")
+                add(sev, code, "「%s」跨在几种底色上：%s%s" % (
+                    _t(e), parts, "；落在 %s 上的部分看不清" % " ".join(R.rgb_to_hex(c_) for c_ in dark) if dark else ""), e["key"])
+        else:
+            col = composite(e["fill"], back, e["alpha"])
+            c = R.contrast(col, back)
+            e["contrast"], e["backdrop"] = round(c, 2), back
+            if c < need:
+                add("error", "E_CONTRAST", "「%s」对比度 %.2f < %.1f（%s 对 %s）" % (_t(e), c, need, R.rgb_to_hex(col), R.rgb_to_hex(back)), e["key"])
+            if container is not None and cover < 0.995:
+                out = 100 * (1 - cover)
+                spilled = "" if R.contrast(composite(e["fill"], bg, e["alpha"]), bg) >= need else "；伸出部分落在 %s 上，看不清" % R.rgb_to_hex(bg)
+                code, sev = ("E_TEXT_SPILL", "error") if out > 15 else ("W_TEXT_SPILL", "warn")
+                add(sev, code, "「%s」伸出了 %s（%.0f%% 在外面）%s" % (_t(e), container["key"], out, spilled), e["key"])
         if e["alpha"] < 0.6:
             add("warn", "W_TEXT_ALPHA", "「%s」不透明度只有 %.0f%%" % (_t(e), 100 * e["alpha"]), e["key"])
-        cands = []
-        tb = (pixels.get(e["key"]) or {}).get("box") or ink_box(e)    # 有像素层用实测墨迹框，没有就用收过的字框
+        cands, near = [], []
+        tb = (p or {}).get("box") or ink_box(e)             # 有像素层用实测墨迹框，没有就用收过的字框
+        floor = 0 if p else 0.05 * (area(tb) or 1)          # 像素层已经确认有花纹，预筛只要沾边就行
         for o in fg:
-            if o["tag"] == "text" or o is container or o.get("is_bg") or o.get("is_band"):
+            if o["tag"] == "text" or o.get("is_bg") or o.get("is_band"):
                 continue
-            if container is not None and order[o["key"]] < order[container["key"]]:
-                continue                               # 在面板下面，被不透明面板挡住，不算压在文字上
-            if art_overlap(tb, o) > 0.05 * (area(tb) or 1):
-                cands.append(o["key"])
-        e["art_cands"] = cands                         # 像素层（F3）拿它当预筛；没有像素层时按包围盒报
-        if cands and e["key"] not in pixels:
+            if art_overlap(tb, o) <= floor:
+                continue
+            near.append(o)
+            if o is container or (container is not None and order[o["key"]] < order[container["key"]]):
+                continue                               # 容器本身、以及面板下面的图元，不算压在文字上
+            cands.append(o["key"])
+        e["art_cands"] = cands
+        if p:
+            if p["art"] > 0.01:                             # 墨迹里压在非平色像素上的比例；1% 以下当抗锯齿
+                # 候选按颜色对：墨迹下实际出现的颜色，去找同色的图元。只按包围盒猜会指错元素（圆的框 vs 穿过去的斜线）。
+                hits = p["art_ink"]
+                by_color = [o["key"] for o in near
+                            if any(same_bucket(o.get("fill"), c_) or same_bucket(o.get("stroke"), c_) for c_, n in hits)]
+                shown = by_color or cands
+                add("info", "I_TEXT_OVER_ART", "「%s」约 %.0f%% 的墨迹压在花纹上（%s；候选：%s）——collide 可看具体颜色" % (
+                    _t(e), 100 * p["art"], " ".join("%s×%dpx" % (R.rgb_to_hex(c_), n) for c_, n in hits[:3]),
+                    " ".join(shown[:6]) or "比包围盒小的线或点"), [e["key"]] + shown[:6])
+        elif cands:
             add("info", "I_TEXT_OVER_ART", "「%s」的包围盒与 %d 个图元相交（%s）——是否压在花纹上要用 collide() 看像素" % (
                 _t(e), len(cands), " ".join(cands[:8]) + (" …" if len(cands) > 8 else "")), [e["key"]] + cands)
         use = (spec.get("use") or {}).get("must_work_at") or []
@@ -1483,6 +1576,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
                 B = a.get("b", "canvas")
                 if B in ("canvas", "safe"):
                     bbox_b = [0, 0, W, H] if B == "canvas" else safe
+                    Bsel = None
                 else:
                     Bsel = select(els, B)
                     if not Bsel:
@@ -1492,6 +1586,18 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
                     bbox_b = union([e["bbox"] for e in Bsel])
                 if not A:
                     add("error", "E_ASSERT", "断言「%s」：找不到 %s" % (name, a.get("a")))
+                if typ == "outside" and Bsel and B in (pixels_out or {}):
+                    # 像素层：文字按墨迹像素判——文字的墨迹与 B 的墨迹有没有重叠；抗锯齿边缘留 4px
+                    pm, left = pixels_out[B], []
+                    for e in A:
+                        if e["tag"] == "text" and e["key"] in pm:
+                            if pm[e["key"]] > max(float(a.get("tol", 0.0)), 4):
+                                add("error", "E_ASSERT_OUTSIDE", "%s 有 %d px 墨迹压在 %s 上" % (e["key"], pm[e["key"]], B), e["key"])
+                        else:
+                            left.append(e)
+                    A = left
+                    if not A:
+                        continue
                 for e in A:
                     if typ == "inside" and not inside(fit(e), bbox_b, float(a.get("tol", 0.5))):
                         add("error", "E_ASSERT_INSIDE", "%s 没有完整落在 %s 内 [%s]" % (e["key"], B, _fmt(e["bbox"])), e["key"])
@@ -1593,6 +1699,84 @@ def selector_css(sel):
     if re.match(r"^[a-zA-Z][\w-]*$", sel) and sel not in _TAGS:
         return "#" + sel
     return sel
+
+
+# ------------------------------------------------------------------ 像素层
+def text_pixels(g, full, no_text, masks=None):
+    """逐条文字统计墨迹下面是什么（F3）。包围盒会说谎：稀疏的大 path、斜线、圆，框里大部分是空的。
+    墨迹 = 原图与去文字图不同的像素。墨迹框里占比 ≥15% 的颜色算「平色底」，其余算「花纹」。
+    返回 (stats, over)：stats[文字 key] = dict(ink, box, dom, colors, flat_ink, art, art_ink, spill)；
+    ink=0 表示这条文字在渲染图里看不见（此时 dom 是它所在位置的底色）。
+    over[B][文字 key] = 墨迹与 B 的墨迹重叠的像素数（masks 是「去文字再去 B」的渲染结果）。"""
+    masks = masks or {}
+    stats, over = {}, dict((m, {}) for m in masks)
+    k = full.w / float(g["W"] or full.w)
+    W, F, N, M = full.w, full.px, no_text.px, dict((m, b.px) for m, b in masks.items())
+    if len(F) != len(N) or any(len(P) != len(F) for P in M.values()):
+        return stats, over
+
+    def diff(A, B, i):
+        return max(abs(A[i] - B[i]), abs(A[i + 1] - B[i + 1]), abs(A[i + 2] - B[i + 2])) > 24
+
+    def tally(x0, y0, x1, y1):
+        """区域里各颜色桶的像素数，以及每个桶里最常见的真实颜色——桶中心只是近似，报给人看要用真色。"""
+        counts, rep = {}, {}
+        for y in range(y0, y1 + 1):
+            r = y * W * 3
+            for x in range(x0, x1 + 1):
+                i = r + x * 3
+                c = (N[i], N[i + 1], N[i + 2])
+                q = (c[0] >> 4, c[1] >> 4, c[2] >> 4)
+                counts[q] = counts.get(q, 0) + 1
+                d = rep.setdefault(q, {})
+                d[c] = d.get(c, 0) + 1
+        return counts, dict((q, max(d.items(), key=lambda kv: kv[1])[0]) for q, d in rep.items())
+
+    for e in g["els"]:
+        if e["tag"] != "text" or e.get("hidden"):
+            continue
+        x0, y0, x1, y1 = e["bbox"]
+        px0, py0 = max(0, int(x0 * k)), max(0, int(y0 * k))
+        px1 = min(W - 1, max(px0, int(math.ceil(x1 * k)) - 1))
+        py1 = min(full.h - 1, max(py0, int(math.ceil(y1 * k)) - 1))
+        ink = []
+        for y in range(py0, py1 + 1):
+            r = y * W * 3
+            for x in range(px0, px1 + 1):
+                if diff(F, N, r + x * 3):
+                    ink.append((x, y))
+        if not ink:
+            counts, rep = tally(px0, py0, px1, py1)
+            stats[e["key"]] = dict(ink=0, dom=rep[max(counts, key=counts.get)] if counts else None)
+            continue
+        xs, ys = [p[0] for p in ink], [p[1] for p in ink]
+        bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys)
+        counts, rep = tally(bx0, by0, bx1, by1)
+        total, n_ink = (bx1 - bx0 + 1) * (by1 - by0 + 1), float(len(ink))
+        for m in masks:                                   # 每条有墨迹的文字都登记：在表里 = 按像素判过（哪怕重叠为 0）
+            over[m][e["key"]] = 0
+        buckets = sorted(counts.items(), key=lambda kv: -kv[1])
+        flats = set(q for q, n in buckets if n >= 0.15 * total)
+        flat_ink, art_ink, art = {}, {}, 0
+        for x, y in ink:
+            i = (y * W + x) * 3
+            q = (N[i] >> 4, N[i + 1] >> 4, N[i + 2] >> 4)
+            if q in flats:
+                flat_ink[q] = flat_ink.get(q, 0) + 1
+            else:
+                art += 1
+                art_ink[q] = art_ink.get(q, 0) + 1
+            for m, P in M.items():
+                if diff(N, P, i):
+                    over[m][e["key"]] = over[m].get(e["key"], 0) + 1
+        dom = buckets[0][0]
+        stats[e["key"]] = dict(
+            ink=n_ink, box=[bx0 / k, by0 / k, (bx1 + 1) / k, (by1 + 1) / k], dom=rep[dom],
+            colors=[rep[q] for q, n in buckets if n >= 0.04 * total],       # 占比 ≥4% 的颜色（真色），对比度逐个算
+            flat_ink=sorted(((rep[q], v / n_ink) for q, v in flat_ink.items()), key=lambda t: -t[1]),
+            art=art / n_ink, spill=sum(v for q, v in flat_ink.items() if q != dom) / n_ink,
+            art_ink=sorted(((rep[q], v) for q, v in art_ink.items() if v >= 3), key=lambda t: -t[1]))   # 墨迹下的花纹：颜色与像素数
+    return stats, over
 
 
 # ------------------------------------------------------------------ 图像分析
