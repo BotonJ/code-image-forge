@@ -1269,6 +1269,8 @@ def _check_assert(a, extra=None):
     if typ not in ASSERT_TYPES and typ not in hook["params"]:
         return None                                        # 钩子类型没声明参数表：只认类型，不校验参数
     label = "断言「%s %s」" % (a.get("a", "*"), typ)
+    if typ not in ASSERT_TYPES:                            # 钩子类型：b 由基础规范解析成包围盒传给函数，不用声明
+        req, opt = req, tuple(opt) + (() if "b" in opt else ("b",))
     unknown = [k for k in a if k not in ("type", "a") and k not in req and k not in opt and k not in ASSERT_FREE]
     if unknown:
         parts = []

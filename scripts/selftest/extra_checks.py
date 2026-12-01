@@ -18,4 +18,4 @@ def boom(A, bbox_b, a, ctx):
 
 
 CHECKS = {"center_in": center_in, "boom": boom}
-PARAMS = {"center_in": ((), ("b",))}                    # (必需参数, 可选参数)；不写的类型不校验参数
+PARAMS = {"center_in": ((), ())}                        # (必需参数, 可选参数)；b 不用声明，所有类型都认。不写的类型不校验参数
