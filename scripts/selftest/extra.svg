@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <rect id="bg" x="0" y="0" width="400" height="240" fill="#ffffff"/>
+  <rect id="panel" x="40" y="40" width="320" height="120" fill="#eef2f7"/>
+  <text id="t-in" x="56" y="100" font-size="16" fill="#111111">框内</text>
+  <text id="t-out" x="40" y="185" font-size="16" fill="#333333">框外</text>
+</svg>

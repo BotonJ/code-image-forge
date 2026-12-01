@@ -800,24 +800,29 @@ def _itext(i):
     return i["msg"] + " " + (", ".join(el) if isinstance(el, list) else (el or ""))
 
 
+def _self_run(argv):
+    """在进程内跑一条 forge 命令，返回 (退出码, 标准输出)。"""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        try:
+            code = main(list(argv))
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 2
+    return code, buf.getvalue()
+
+
 def _self_check(svg, spec=None, static=False):
     """在进程内跑一次 check，拿回退出码、问题列表、侧写与标准输出。"""
     d = tempfile.mkdtemp(prefix="forge-selftest-")
     js = os.path.join(d, "out.json")
-    argv = ["check", svg, "--json", js] + (["--spec", spec] if spec else []) + (["--static"] if static else [])
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        try:
-            code = main(argv)
-        except SystemExit as e:
-            code = e.code if isinstance(e.code, int) else 2
+    code, out = _self_run(["check", svg, "--json", js] + (["--spec", spec] if spec else []) + (["--static"] if static else []))
     issues, info = [], {}
     if os.path.isfile(js):
         with open(js, encoding="utf-8") as f:
             data = json.load(f)
         issues, info = data["issues"], data.get("info") or {}
     shutil.rmtree(d, ignore_errors=True)
-    return _Result(code, issues, info, buf.getvalue())
+    return _Result(code, issues, info, out)
 
 
 def _self_cases():
@@ -833,6 +838,36 @@ def _self_cases():
     def both(r):
         ok = (r.info.get("largest_font") or {}).get("key") == "t-num" and (r.info.get("widest") or {}).get("key") == "t-title"
         return [] if ok else ["侧写：%s" % {k: r.info.get(k) for k in ("largest_font", "widest")}]
+
+    def logflow(_):
+        """log 自己量指标、history 出前后对比、没图可量要明说。"""
+        bad, d = [], tempfile.mkdtemp(prefix="forge-selftest-log-")
+        try:
+            c1, o1 = _self_run(["log", "--round", "1", "--action", "初版", "--svg", os.path.join(T, "clean.svg"), "--dir", d, "--static"])
+            c2, o2 = _self_run(["log", "--round", "2", "--action", "改坏了", "--svg", os.path.join(T, "two-tone.svg"),
+                                "--dir", d, "--static", "--verdict", "keep"])
+            c3, o3 = _self_run(["history", "--dir", d])
+            c4, o4 = _self_run(["log", "--round", "3", "--action", "没带图", "--dir", d, "--static"])
+            c5, o5 = _self_run(["log", "--round", "3", "--action", "确实没图", "--dir", d, "--static", "--no-check"])
+            with open(os.path.join(d, STATE), encoding="utf-8") as f:
+                m = [r.get("metrics") for r in json.load(f)["rounds"]]
+            if (c1, c2, c3, c5) != (0, 0, 0, 0):
+                bad.append("log / history 退出码 %s %s %s %s" % (c1, c2, c3, c5))
+            if not (m[0] and m[0].get("errors") == 0 and m[1] and m[1].get("errors") == 1):
+                bad.append("指标不对：%s" % (m[0], m[1]))
+            if m[2] is not None:
+                bad.append("--no-check 的那一轮不该有指标：%s" % m[2])
+            if "错误 0→1" not in o2:
+                bad.append("第 2 轮的 log 没有印出和上一轮的对比：%s" % o2[-200:])
+            if "0→1" not in o3:
+                bad.append("history 没有前后对比：%s" % o3)
+            if c4 != 2:
+                bad.append("没带 --svg 也没有 --no-check 时应该退出 2，现在是 %s" % c4)
+            if "没有指标" not in o5:
+                bad.append("--no-check 的那一轮 status 没有说明它没有指标：%s" % o5[-200:])
+            return bad
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
     C = []
 
@@ -865,6 +900,16 @@ def _self_cases():
     add("F7", "文件字节数与图元数各有一条上限", "many.svg", "many.json", static=True, want=["W_BYTES", "W_COUNT"])
     add("F7", "默认上限：256 KB / 300 个图元", "clean.svg", checks=[defaults])
     add("F8", "侧写同时报最大字号与最宽文字", "profile.svg", want_out=["t-num", "t-title"], checks=[both])
+    add("钩子", "spec 里挂钩子：新断言类型能用，正常的不报", "extra.svg", "extra-ok.json", static=True, exit=0,
+        want_out=["查了 1"], checks=[quiet])
+    add("钩子", "钩子断言不成立：必须报", "extra.svg", "extra-bad.json", static=True, want=["E_CENTER_IN"])
+    add("钩子", "钩子断言的参数写错：和内置断言一样明说", "extra.svg", "extra-param.json", static=True, want=[("E_ASSERT_SPEC", "「min」")])
+    add("钩子", "钩子自己出错：报错、算没查，check 不跟着崩", "extra.svg", "extra-boom.json", static=True, want=["E_EXTRA"], want_out=["没查 1"])
+    add("钩子", "没挂钩子却用了它的类型：报没识别，不悄悄放过", "extra.svg", "extra-missing.json", static=True, want=[("E_ASSERT_SPEC", "没识别")])
+    add("钩子", "钩子想覆盖内置类型：拒绝，内置的照常工作", "extra.svg", "extra-collide.json", static=True,
+        want=[("E_SPEC", "重名")], never=["E_ASSERT_INSIDE"])
+    add("钩子", "钩子里对象不存在：算没查，原因写进表头", "extra.svg", "extra-absent.json", static=True, want_out=["对象不存在 1"])
+    add("日志", "log 自己量指标，history 出前后对比；没图可量要明说", "clean.svg", checks=[logflow])
     return C
 
 
@@ -888,7 +933,10 @@ def _judge(c, r):
         if len(r.has(code)) != n:
             bad.append("%s 报了 %d 条，应为 %d" % (code, len(r.has(code)), n))
     for fn in c.get("checks", []):
-        bad += fn(r) or []
+        try:
+            bad += fn(r) or []
+        except Exception as ex:                            # 用例自己崩了也算失败，不能让自检跟着中断
+            bad.append("用例运行出错：%r" % (ex,))
     return bad
 
 

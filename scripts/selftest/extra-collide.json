@@ -1,0 +1,1 @@
+{ "extra": "extra-collide.py", "assert": [{"type": "inside", "a": "t-in", "b": "panel"}] }

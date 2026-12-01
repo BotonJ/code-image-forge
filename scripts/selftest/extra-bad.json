@@ -1,0 +1,1 @@
+{ "extra": "extra_checks.py", "assert": [{"type": "center_in", "a": "t-out", "b": "panel", "why": "不成立"}] }
