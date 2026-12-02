@@ -1,0 +1,5 @@
+{"canvas": {"w": 400, "h": 300},
+ "assert": [
+   {"type": "size_min", "a": "#dot", "min_w": 500, "why": "圆要够大（这条故意不成立）"},
+   {"type": "align", "a": "#t-foot", "b": "#t-title", "edge": "left", "tol": 1, "why": "页脚与标题左对齐"}
+ ]}

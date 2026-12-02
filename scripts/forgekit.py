@@ -418,7 +418,7 @@ def render(svg_path, png_path, scale=1.0, css="", timeout=90):
     W, H = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
     exe = find_browser()
     if exe:
-        d, hp = _tmp_html(text, svg_path, css, "", (w, h))
+        d, hp = _tmp_html(text, svg_path, css, "", (W, H))      # 页面里的 svg 也要放到 W×H，否则窗口变大了图还停在原尺寸
         shot = os.path.join(d, "shot.png")
         try:
             rc, out, err = _browser_run(exe, _url(hp),
@@ -1694,7 +1694,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
                     if typ == "inside" and not inside(fit(e), bbox_b, float(a.get("tol", 0.5))):
                         add("error", "E_ASSERT_INSIDE", "%s 没有完整落在 %s 内 [%s]" % (e["key"], B, _fmt(e["bbox"])), e["key"])
                     elif typ == "outside" and inter(fit(e), bbox_b) > float(a.get("tol", 0.0)):
-                        add("error", "E_ASSERT_OUTSIDE", "%s 与 %s 相交 [%s]" % (e["key"], B, _fmt(e["bbox"])), e["key"])
+                        add("error", "E_ASSERT_OUTSIDE", "%s 与 %s 重叠 %.0fpx²（允许 ≤ %g）" % (e["key"], B, inter(fit(e), bbox_b), a.get("tol", 0.0)), e["key"])
                     elif typ == "gap":
                         d = gap(e["bbox"], bbox_b)
                         if d < float(a.get("min", 0)):
@@ -1720,7 +1720,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
                         vb = {"left": bbox_b[0], "center": (bbox_b[0] + bbox_b[2]) / 2, "right": bbox_b[2],
                               "top": bbox_b[1], "middle": (bbox_b[1] + bbox_b[3]) / 2, "bottom": bbox_b[3]}[edge]
                         if abs(va - vb) > tol:
-                            add("error", "E_ASSERT_ALIGN", "%s 与 %s 的 %s 边差 %.0fpx" % (e["key"], B, edge, abs(va - vb)), e["key"])
+                            add("error", "E_ASSERT_ALIGN", "%s 与 %s 的 %s 边差 %.0fpx（容差 %gpx）" % (e["key"], B, edge, abs(va - vb), tol), e["key"])
                     elif typ == "order":
                         d = a.get("dir", "above")
                         ok = {"above": e["bbox"][3] <= bbox_b[1] + 0.5, "below": e["bbox"][1] >= bbox_b[3] - 0.5,
@@ -1744,9 +1744,12 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
                     if d < float(a.get("min", 0)):
                         add("error", "E_ASSERT_GAP", "%s 与 %s 的间距 %.0f < %s" % (e["key"], mate[0]["key"], d, a.get("min")), e["key"])
             elif typ == "size_min":
+                lo = " / ".join("%s≥%s" % (n, a.get(k)) for k, n in (("min_w", "宽"), ("min_h", "高")) if k in a)
                 for e in A:
-                    if e["bbox"][2] - e["bbox"][0] < float(a.get("min_w", 0)) or e["bbox"][3] - e["bbox"][1] < float(a.get("min_h", 0)):
-                        add("error", "E_ASSERT_SIZE", "%s 尺寸 %.0f×%.0f 小于下限" % (e["key"], e["bbox"][2] - e["bbox"][0], e["bbox"][3] - e["bbox"][1]), e["key"])
+                    w, h = e["bbox"][2] - e["bbox"][0], e["bbox"][3] - e["bbox"][1]
+                    short = "、".join(n for k, n, v in (("min_w", "宽", w), ("min_h", "高", h)) if v < float(a.get(k, 0)))
+                    if short:
+                        add("error", "E_ASSERT_SIZE", "%s 尺寸 %.0f×%.0f：%s小于下限（%s）" % (e["key"], w, h, short, lo), e["key"])
             elif typ == "count":
                 lo, hi = int(a.get("min", a.get("n", len(A)))), int(a.get("max", a.get("n", len(A))))
                 if not lo <= len(A) <= hi:

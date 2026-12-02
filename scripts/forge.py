@@ -916,6 +916,19 @@ def _itext(i):
     return i["msg"] + " " + (", ".join(el) if isinstance(el, list) else (el or ""))
 
 
+def _ink_extent(bmp):
+    """非白像素的包围盒，按画布宽高归一：内容占到了画布的哪一段。空白图返回 None。"""
+    x0, y0, x1, y1, px, w = bmp.w, bmp.h, -1, -1, bmp.px, bmp.w
+    for y in range(bmp.h):
+        base = y * w * 3
+        if px[base:base + w * 3] == b"\xff" * (w * 3):
+            continue
+        for x in range(w):
+            if px[base + x * 3:base + x * 3 + 3] != b"\xff\xff\xff":
+                x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x + 1), max(y1, y + 1)
+    return (x0 / w, y0 / bmp.h, x1 / w, y1 / bmp.h) if x1 >= 0 else None
+
+
 def _self_run(argv):
     """在进程内跑一条 forge 命令，返回 (退出码, 标准输出)。"""
     buf = io.StringIO()
@@ -985,6 +998,27 @@ def _self_cases():
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def scales(_):
+        """render -s 2：画布放大时内容要跟着放大——交付的 @2x 就是这么出的。"""
+        bad, d = [], tempfile.mkdtemp(prefix="forge-selftest-scale-")
+        try:
+            ext = []
+            for s in (1, 2):
+                p = os.path.join(d, "x%d.png" % s)
+                _self_run(["render", os.path.join(T, "clean.svg"), "-s", str(s), "-o", p])
+                if not os.path.isfile(p):
+                    return ["render -s %d 没有产出文件" % s]
+                ext.append(_ink_extent(K.Bitmap.load(p)))
+            e1, e2 = ext
+            if e1 is None or e2 is None:
+                bad.append("渲染图是空白的：%s" % (ext,))
+            elif max(abs(a - b) for a, b in zip(e1, e2)) > 0.01:
+                bad.append("放大后内容没有跟着放大：非白区域在画布上的范围 1x %s → 2x %s" % (
+                    ["%.3f" % v for v in e1], ["%.3f" % v for v in e2]))
+            return bad
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     C = []
 
     def add(tag, name, svg, spec=None, b=False, static=False, **kw):
@@ -1014,6 +1048,8 @@ def _self_cases():
     add("F6", "gap 表达不了包含：提示改用 inset；inset 本身能查、也能报", "inset.svg", "inset.json", static=True,
         want=[("E_ASSERT_GAP", "inset"), ("E_ASSERT_INSET", "t-top")], never=[("E_ASSERT_INSET", "t-last")])
     add("F7", "文件字节数与图元数各有一条上限", "many.svg", "many.json", static=True, want=["W_BYTES", "W_COUNT"])
+    add("报错", "断言不成立：报错里写明阈值，不成立的断言通过", "clean.svg", "size.json", static=True,
+        want=[("E_ASSERT_SIZE", "宽≥500")], never=["E_ASSERT_ALIGN"], want_out=["断言 2 条：都查了"])
     add("F7", "默认上限：256 KB / 300 个图元", "clean.svg", checks=[defaults])
     add("F8", "侧写同时报最大字号与最宽文字", "profile.svg", want_out=["t-num", "t-title"], checks=[both])
     add("钩子", "spec 里挂钩子：新断言类型能用，正常的不报", "extra.svg", "extra-ok.json", static=True, exit=0,
@@ -1026,6 +1062,7 @@ def _self_cases():
         want=[("E_SPEC", "重名")], never=["E_ASSERT_INSIDE"])
     add("钩子", "钩子里对象不存在：算没查，原因写进表头", "extra.svg", "extra-absent.json", static=True, want_out=["对象不存在 1"])
     add("日志", "log 自己量指标，history 出前后对比；没图可量要明说", "clean.svg", checks=[logflow])
+    add("渲染", "render -s 2：画布放大，内容跟着放大（@2x 交付）", "clean.svg", b=True, checks=[scales])
     return C
 
 
@@ -1089,122 +1126,129 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--selftest" in argv:
         return cmd_selftest(None)
-    ap = argparse.ArgumentParser(prog="forge.py", description="代码生图的闭环工具箱")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("doctor", help="检查环境，给出观察路径建议")
-    s.add_argument("--probe", action="store_true", help="实际渲染并测量一张小图，验证整条链路")
+    ap = argparse.ArgumentParser(
+        prog="forge.py", description="代码生图的闭环工具箱：渲染 / 测量 / 校验 / 观察 / 轮次纪律，一个入口管完。",
+        epilog="退出码：check 发现 error 返回 1；渲染器缺失或输入有误返回 2；其余 0。\n"
+               "每个命令的参数见 forge.py <命令> -h；说明与给附加技能的接口见 references/interface.md。")
+    sub = ap.add_subparsers(dest="cmd", required=True, title="子命令")
+    SVG, SPEC, OUT = "SVG 文件", "spec.json（不写就依次找：图所在目录 → 上一级目录 → 当前目录）", "输出文件"
+    STATIC = "不用浏览器：纯静态近似，没有像素层"
+
+    s = sub.add_parser("doctor", help="检查环境：渲染器、中文字体，并给出你能走哪条观察路径")
+    s.add_argument("--probe", action="store_true", help="实际渲染并测量一张小图，验证整条链路通不通")
     s.set_defaults(fn=cmd_doctor)
-    s = sub.add_parser("init", help="从模板起步")
-    s.add_argument("--asset", required=True, choices=["poster", "icon", "texture", "infographic"])
-    s.add_argument("--dir", default=".")
+    s = sub.add_parser("init", help="从样板起步：复制 examples/<素材> 的 gen.py 与 spec*.json，并建 out/ ref/ best/")
+    s.add_argument("--asset", required=True, choices=["poster", "icon", "texture", "infographic"], help="样板类型")
+    s.add_argument("--dir", default=".", help="复制到哪个目录（默认当前目录）")
     s.set_defaults(fn=cmd_init)
     s = sub.add_parser("render", help="SVG → PNG")
-    s.add_argument("svg")
-    s.add_argument("-o", "--out")
-    s.add_argument("-s", "--scale", type=float, default=1.0)
+    s.add_argument("svg", help=SVG)
+    s.add_argument("-o", "--out", help=OUT + "（默认与 SVG 同名的 .png）")
+    s.add_argument("-s", "--scale", type=float, default=1.0, help="放大倍数：2 出 @2x 图，画布与内容一起放大（默认 1）")
     s.set_defaults(fn=cmd_render)
-    s = sub.add_parser("measure", help="让浏览器回传每个元素的真实包围盒")
-    s.add_argument("svg")
-    s.add_argument("-o", "--out")
+    s = sub.add_parser("measure", help="让浏览器回传每个元素的实测包围盒（JSON）")
+    s.add_argument("svg", help=SVG)
+    s.add_argument("-o", "--out", help=OUT + "（默认 <名字>.metrics.json）")
     s.set_defaults(fn=cmd_measure)
-    s = sub.add_parser("check", help="硬规则 + 逐图断言")
-    s.add_argument("svg")
-    s.add_argument("--spec")
+    s = sub.add_parser("check", help="硬规则 + spec 里的逐图断言；error 必须清零")
+    s.add_argument("svg", help=SVG)
+    s.add_argument("--spec", help=SPEC)
     s.add_argument("--metrics", help="已有的 measure 输出（可省一次浏览器调用）")
     s.add_argument("--extra", action="append", help="钩子：注册新断言类型的 Python 文件，可重复；也可写在 spec 的 extra 里")
-    s.add_argument("--static", action="store_true", help="不用浏览器，纯静态近似")
-    s.add_argument("--json")
-    s.add_argument("--brief", action="store_true")
+    s.add_argument("--static", action="store_true", help=STATIC)
+    s.add_argument("--json", help="把问题、侧写与元素表写成 JSON 到这个文件")
+    s.add_argument("--brief", action="store_true", help="只印 error 与 warn（给评审者的短版）")
     s.set_defaults(fn=cmd_check)
-    s = sub.add_parser("table", help="元素表")
-    s.add_argument("svg")
-    s.add_argument("--spec")
-    s.add_argument("--static", action="store_true")
+    s = sub.add_parser("table", help="元素表：序号、id、类型、包围盒、颜色（序号与 view --ids 一致）")
+    s.add_argument("svg", help=SVG)
+    s.add_argument("--spec", help=SPEC)
+    s.add_argument("--static", action="store_true", help=STATIC)
     s.add_argument("--at", help="哪个元素盖住了这个点，如 400,300")
     s.add_argument("--select", help="只列某些元素：#id · g:组 · .class · text · rect")
-    s.add_argument("--sort", choices=["area", "y", "x"], default="area")
-    s.add_argument("--limit", type=int, default=40)
+    s.add_argument("--sort", choices=["area", "y", "x"], default="area", help="排序：面积 / 纵坐标 / 横坐标")
+    s.add_argument("--limit", type=int, default=40, help="最多列多少个（默认 40）")
     s.set_defaults(fn=cmd_table)
     s = sub.add_parser("ascii", help="字符画：给纯文本模型看大致版面")
     s.add_argument("src", help="SVG 或 PNG")
-    s.add_argument("--cols", type=int, default=72)
-    s.add_argument("--region", help="x0,y0,x1,y1（画布坐标）")
+    s.add_argument("--cols", type=int, default=72, help="字符画宽度（默认 72 列）")
+    s.add_argument("--region", help="只看这个区域：x0,y0,x1,y1（画布坐标）")
     s.set_defaults(fn=cmd_ascii)
     s = sub.add_parser("view", help="给看得见图的模型：裁切 / 放大 / 缩到使用尺寸 / 序号标注 / 灰度")
     s.add_argument("src", help="SVG 或 PNG")
     s.add_argument("--size", help="src 是 PNG 且要用 --crop 时，给出画布逻辑尺寸 WxH")
-    s.add_argument("--crop", help="x0,y0,x1,y1（画布坐标）")
-    s.add_argument("--zoom", type=int, default=1)
-    s.add_argument("--thumb", help="WxH：缩到不超过这个尺寸")
+    s.add_argument("--crop", help="裁切区域：x0,y0,x1,y1（画布坐标）")
+    s.add_argument("--zoom", type=int, default=1, help="放大倍数（默认 1）")
+    s.add_argument("--thumb", help="缩到不超过这个尺寸：WxH（取 spec 的 must_work_at）")
     s.add_argument("--ids", action="store_true", help="画出元素序号与包围盒")
-    s.add_argument("--select", help="配合 --ids 只标某些元素")
-    s.add_argument("--static", action="store_true")
-    s.add_argument("--gray", action="store_true")
-    s.add_argument("-o", "--out")
+    s.add_argument("--select", help="配合 --ids，只标某些元素")
+    s.add_argument("--static", action="store_true", help=STATIC)
+    s.add_argument("--gray", action="store_true", help="转灰度：只靠颜色区分的信息还在吗")
+    s.add_argument("-o", "--out", help=OUT + "（一次做多种视图时不能共用一个名字，省略它）")
     s.set_defaults(fn=cmd_view)
     s = sub.add_parser("stats", help="墨量 / 分区 / 色数 / 熵 / 改动范围")
     s.add_argument("src", help="PNG（或 SVG）")
-    s.add_argument("--grid", default="3x3")
-    s.add_argument("--diff", help="与这张图比较，看改动落在哪")
-    s.add_argument("--json")
+    s.add_argument("--grid", default="3x3", help="分区墨量的网格（默认 3x3）")
+    s.add_argument("--diff", help="与这张图比较：这一刀改到了哪里")
+    s.add_argument("--json", help="把统计写成 JSON 到这个文件")
     s.set_defaults(fn=cmd_stats)
-    s = sub.add_parser("collide", help="文字背后是不是花纹（像素级）")
-    s.add_argument("svg")
-    s.add_argument("--spec")
-    s.add_argument("-o", "--out")
+    s = sub.add_parser("collide", help="文字背后是不是花纹（像素级；图里没有文字就不用跑）")
+    s.add_argument("svg", help=SVG)
+    s.add_argument("--spec", help=SPEC)
+    s.add_argument("-o", "--out", help=OUT + "（去掉文字的那张对照图）")
     s.set_defaults(fn=cmd_collide)
     s = sub.add_parser("brief", help="评审简报：只列事实，交给独立评审者")
-    s.add_argument("svg")
-    s.add_argument("--spec")
+    s.add_argument("svg", help=SVG)
+    s.add_argument("--spec", help=SPEC)
     s.add_argument("--extra", action="append", help="钩子：注册新断言类型的 Python 文件，可重复")
-    s.add_argument("--static", action="store_true")
+    s.add_argument("--static", action="store_true", help=STATIC)
     s.set_defaults(fn=cmd_brief)
     s = sub.add_parser("isolate", help="只渲染 / 隐藏某些图层")
-    s.add_argument("svg")
-    s.add_argument("--only")
-    s.add_argument("--hide")
-    s.add_argument("-s", "--scale", type=float, default=1.0)
-    s.add_argument("-o", "--out")
+    s.add_argument("svg", help=SVG)
+    s.add_argument("--only", help="只显示这些元素（选择器，逗号分隔）")
+    s.add_argument("--hide", help="隐藏这些元素（选择器，逗号分隔）")
+    s.add_argument("-s", "--scale", type=float, default=1.0, help="放大倍数（默认 1）")
+    s.add_argument("-o", "--out", help=OUT + "（默认 <名字>.only.png / .hide.png）")
     s.set_defaults(fn=cmd_isolate)
-    s = sub.add_parser("sheet", help="拼图总览 + 相似度")
-    s.add_argument("images", nargs="+")
-    s.add_argument("--cols", type=int, default=4)
-    s.add_argument("--cell", type=int, default=360)
-    s.add_argument("--diversity", action="store_true")
-    s.add_argument("-o", "--out")
+    s = sub.add_parser("sheet", help="拼图总览 + 两两相似度")
+    s.add_argument("images", nargs="+", help="PNG 列表，可用通配符")
+    s.add_argument("--cols", type=int, default=4, help="每行几张（默认 4）")
+    s.add_argument("--cell", type=int, default=360, help="每格宽度（默认 360px）")
+    s.add_argument("--diversity", action="store_true", help="附上两两相似度（struct / dhash / ncd）")
+    s.add_argument("-o", "--out", help=OUT + "（默认 sheet.png）")
     s.set_defaults(fn=cmd_sheet)
     s = sub.add_parser("tiletest", help="无缝检测 + 平铺预览")
-    s.add_argument("png")
-    s.add_argument("--tiles", type=int, default=2)
-    s.add_argument("-o", "--out")
+    s.add_argument("png", help="PNG 文件（一块纹理）")
+    s.add_argument("--tiles", type=int, default=2, help="预览拼几乘几（默认 2）")
+    s.add_argument("-o", "--out", help=OUT + "（默认 <名字>.tiled<N>.png）")
     s.set_defaults(fn=cmd_tiletest)
     s = sub.add_parser("log", help="记一轮：量这一轮的指标、和上一轮比、记下改了什么")
-    s.add_argument("--round", type=int, required=True)
+    s.add_argument("--round", type=int, required=True, help="第几轮（同一轮号重记会覆盖）")
     s.add_argument("--action", required=True, help="这一轮只改了什么")
     s.add_argument("--svg", help="这一轮的图：工具自己跑 check 量指标")
-    s.add_argument("--spec")
-    s.add_argument("--extra", action="append", help="钩子文件，可重复")
+    s.add_argument("--spec", help=SPEC)
+    s.add_argument("--extra", action="append", help="钩子：注册新断言类型的 Python 文件，可重复")
     s.add_argument("--static", action="store_true", help="没有浏览器时用静态近似量")
     s.add_argument("--no-check", action="store_true", help="确实没有图可量时才用；这一轮会记成「没有指标」")
-    s.add_argument("--verdict", choices=["keep", "rollback", "stop"], default="keep")
-    s.add_argument("--note")
+    s.add_argument("--verdict", choices=["keep", "rollback", "stop"], default="keep",
+                   help="和当前最佳版本比的结论：keep 更好 / rollback 没更好 / stop 停")
+    s.add_argument("--note", help="判断的理由，例如接受了哪条警告、为什么")
     s.add_argument("--only", help="只看这些指标，逗号分隔：errors,contrast_min")
     s.add_argument("--budget", type=int, help="总轮次预算，写一次即可")
-    s.add_argument("--dir", default=".")
+    s.add_argument("--dir", default=".", help="项目目录（forge_state.json 与 best/ 所在；默认当前目录）")
     s.set_defaults(fn=cmd_log)
     s = sub.add_parser("history", help="每轮指标的前后对比")
-    s.add_argument("--only")
-    s.add_argument("--dir", default=".")
+    s.add_argument("--only", help="只看这些指标，逗号分隔")
+    s.add_argument("--dir", default=".", help="项目目录（默认当前目录）")
     s.set_defaults(fn=cmd_history)
     s = sub.add_parser("status", help="轮次、最佳、是否该停")
-    s.add_argument("--budget", type=int)
-    s.add_argument("--dir", default=".")
+    s.add_argument("--budget", type=int, help="总轮次预算，写一次即可")
+    s.add_argument("--dir", default=".", help="项目目录（默认当前目录）")
     s.set_defaults(fn=cmd_status)
-    s = sub.add_parser("snapshot", help="把当前版本存为最佳")
-    s.add_argument("files", nargs="+")
-    s.add_argument("--dir", default=".")
+    s = sub.add_parser("snapshot", help="把当前版本存为最佳（best/）")
+    s.add_argument("files", nargs="+", help="要存的文件：SVG、PNG、gen.py、spec.json……")
+    s.add_argument("--dir", default=".", help="项目目录（默认当前目录）")
     s.set_defaults(fn=cmd_snapshot)
-    s = sub.add_parser("selftest", help="回归自检：scripts/selftest/ 的样本逐个过 check")
+    s = sub.add_parser("selftest", help="回归自检：scripts/selftest/ 的样本逐个过 check；改过 forge.py / forgekit.py 就跑")
     s.set_defaults(fn=cmd_selftest)
 
     a = ap.parse_args(argv)
