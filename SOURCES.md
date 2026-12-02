@@ -38,6 +38,24 @@
 | Red Blob Games, *Noise* | https://www.redblobgames.com/articles/noise/ | 噪声的频率、振幅、倍频；可平铺噪声；噪声的颜色 |
 | *Procedural generation*（Wikipedia） | https://en.wikipedia.org/wiki/Procedural_generation | 参数有限导致重复；procedural oatmeal；种子只在特定算法下有意义 |
 
+## 调研过的公开技能（下游技能的素材）
+
+2026-12-02 为了给下游技能找素材，只读过下面这些公开的「用代码做图」技能。**到目前为止没有采纳任何文字或代码**；
+以后采纳时在对应的条目下逐条登记出处。结论、可借的数值和许可证状态见 `docs/调研-下游技能-2026-12-02.md`。
+链接一栏写「未从本机核实」的，是按下载目录名推断的，这台机器连不上 GitHub 的 raw 域名。
+
+| 来源 | 链接 | 许可 | 可能贡献什么 |
+|---|---|---|---|
+| bybit-exchange / svg-diagram | https://github.com/bybit-exchange/svg-diagram | MIT | 纯 SVG 示意图的版式算术；带阈值、容差、豁免的 linter |
+| OrRon / EpicInfographics | https://github.com/OrRon/EpicInfographics | MIT | 墨迹级文字检查、比例制碰撞、13 套设计语言、数据形式的边界 |
+| JKc66 / custom-icons-skill | https://github.com/JKc66/custom-icons-skill | MIT | 成套图标先做样板的流程；「一套」的五个维度 |
+| anthropics/skills 里的 canvas-design、algorithmic-art | https://github.com/anthropics/skills | 字体目录带 Apache 2.0；仓库许可证未从本机核实 | 风格原型；先宣言后动手；种子确定性与参数分类 |
+| DESIGN.md（Google） | 未从本机核实 | Apache 2.0 | 机器可读的 token 加散文理由的格式 |
+| NousResearch / hermes-agent 里的 concept-diagrams | https://github.com/NousResearch/hermes-agent | 未从本机核实 | 概念示意图的数值规范与连线配方 |
+| op7418 / logo-generator-skill | 未从本机核实 | 未从本机核实 | 带阈值的 logo 设计规则、变体分配矩阵 |
+| Dwsy / agent 里的 svg-logo-generator | https://github.com/Dwsy/agent | 未从本机核实 | 很薄，只有工程约定 |
+| 归藏 / guizang 的社媒卡片、页面、插画技能 | 未从本机核实 | AGPL，另有商业授权页 | 只借思路和数值：分角色字号地板、密度带、修复阶梯 |
+
 ## 没有采用为来源的
 
 - 旧版技能曾引用 Coda-DaVinci 项目页（视频生成）。它讲的是三维场景与视频，与静态图素材关系较远，重写后不再作为依据。
