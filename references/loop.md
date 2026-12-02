@@ -43,7 +43,7 @@ forge view out/a.png --ids                 # 第 4 步才用，前三次先裸�
 | 步骤 | 命令 | 回答什么 |
 |---|---|---|
 | 1 | `forge check out/a.svg --spec spec.json` | 哪些硬规则被破了？每条带元素 id 和数值。先看表头 `spec：` 一栏确认断言查了几条 |
-| 2 | `forge collide out/a.svg` | 文字背后是不是花纹？与花纹色的对比是多少？ |
+| 2 | `forge collide out/a.svg` | 文字背后是不是花纹？与花纹色的对比是多少？（图里没有文字就跳过这一步） |
 | 3 | `forge ascii out/a.svg --cols 72` | 重量分布如何？文字落在画面哪个位置？哪里大片空白？ |
 | 4 | `forge stats out/a.png [--diff 上一版.png]` | 九宫格墨量是否一头沉？这一刀改到了哪里？ |
 | 5 | `forge table out/a.svg --at X,Y` | 字符画里这个位置是哪些元素？ |
@@ -53,6 +53,7 @@ forge view out/a.png --ids                 # 第 4 步才用，前三次先裸�
 想知道某个区域更细的样子：`forge ascii out/a.svg --cols 60 --region x0,y0,x1,y1`。
 
 **局限**：质感、颜色搭配、字形好看与否，这条路径判断不了。这些留给评审表里的客观锚点，或者请用户看（路径 C）。
+图标、象形图「认不认得出」走 §2.6 的盲认。
 
 ### 路径 B2：看不见图，也没有浏览器
 
@@ -98,38 +99,27 @@ forge table out/a.svg --static
 | `W_SMALL_FONT` `W_TEXT_ALPHA` `W_TEXT_FILL` | 警告 | 字号过小、不透明度低、颜色无法确定 |
 | `I_TEXT_OVER_ART` | 提示 | 文字的墨迹压在花纹上（带占比、颜色与同色的候选图元）→ `collide` 看具体颜色 |
 | `W_PALETTE` `W_COUNT` `W_BYTES` | 警告 | 填充色过多、图元过多、文件过大 |
+| `I_GRID` | 提示 | 设了 `rules.grid` 时，没吸附到网格的图元数 |
 | `W_UNSEEN` | 警告 | 静态解析看不懂的构造 |
 | `W_CLIP_UNCHECKED` | 警告 | 裁剪不是单个矩形（圆、多边形、多个形状），这些元素的可见范围没有计入 |
 | `W_CLIP_HIDDEN` / `I_CLIP_HIDDEN` | 警告 / 提示 | 文字 / 图元被裁剪完全遮住 |
 | `W_NO_PIXELS` | 警告 | 浏览器模式下像素层没做成，对比度等是按包围盒估计的 |
-| `E_SPEC` `E_ASSERT_SPEC` | 错误 | spec 里有验证器不认的东西：顶层键写错（`assertions` 应为 `assert`）、断言类型或参数不认识。**这条要求没有被查** |
+| `E_SPEC` `E_ASSERT_SPEC` | 错误 | spec 里有验证器不认的东西：顶层键写错（`assertions` 应为 `assert`）、钩子没加载、断言类型或参数不认识。**这条要求没有被查** |
 | `W_SPEC` `I_SPEC` | 警告 / 提示 | `rules` / `canvas` 里没被读取的键 / 纯说明性的未知顶层键 |
-| `E_ASSERT_*` | 错误 | `spec.assert` 里的断言不成立（`E_ASSERT_INSET` 是带内边距的包含） |
-| `I_ASSERT_ABSENT` | 提示 | 断言的对象不存在（确认 id 没写错） |
+| `E_ASSERT` | 错误 | 断言的选择器无法识别，或 `a` 找不到任何元素 |
+| `E_ASSERT_INSIDE` `E_ASSERT_OUTSIDE` `E_ASSERT_GAP` `E_ASSERT_INSET` `E_ASSERT_ALIGN` `E_ASSERT_ORDER` `E_ASSERT_SIZE` `E_ASSERT_COUNT` `E_ASSERT_FONT` `E_ASSERT_STROKE` `E_ASSERT_PAIR` | 错误 | `spec.assert` 里的断言不成立（`E_ASSERT_INSET` 是带内边距的包含）；说明里带阈值 |
+| `E_EXTRA` | 错误 | 钩子函数运行出错。这条断言没查 |
+| `I_ASSERT_ABSENT` | 提示 | 断言的 `b` 不存在（确认 id 没写错）。这条算没查 |
 
 **error 必须清零。warn 逐条判断是否接受，并在 `forge log --note` 里写下理由。**
-输出末尾的"侧写"是给评审用的客观量（最宽文字、最大字号、字号阶梯、尺寸种类数），不是分数。
+输出末尾的「侧写」是给评审用的客观量（最宽文字、最大字号、字号阶梯、尺寸种类数），不是分数。
+每个代码的触发条件与对应的 `rules` 键见 `references/interface.md` §4.3。
 
-断言的参数（`a` 都可选，默认 `*`；`b` 默认是画布，可以写 `canvas` / `safe` / 选择器）：
+断言的参数表在 `SKILL.md` §5——手册单独一份也要能查；每种断言的精确语义在 `references/interface.md` §2.3。
+写错类型或参数会报 `E_ASSERT_SPEC`，那条断言不会被悄悄放过。**每条新断言先用一个必然失败的值跑出一次 ✗**，才算它在查。
 
-| 类型 | 必需 | 可选 | 含义 |
-|---|---|---|---|
-| `inside` | — | `b` `tol` | a 完整落在 b 内 |
-| `outside` | — | `b` `tol` | a 不碰 b（文字按墨迹像素判；`tol` 是允许的重叠像素数，默认另留 4px 抗锯齿） |
-| `gap` | `min` | `b` | a 与 b 的间距 ≥ min。a 在 b 里面时 gap 恒为 0，那不是间距问题 |
-| `inset` | `min` | `b` `sides` `tol` | a 在 b 里面，且距 b 的边 ≥ min；`sides` 默认四边，可写 `["bottom"]` |
-| `align` | — | `b` `edge` `tol` | a 与 b 的 `left` / `center` / `right` / `top` / `middle` / `bottom` 边对齐 |
-| `order` | — | `b` `dir` | a 在 b 的 `above` / `below` / `left-of` / `right-of` |
-| `size_min` | `min_w` `min_h` 至少一个 | — | a 的宽 / 高不小于下限 |
-| `count` | `min` `max` `n` 至少一个 | — | a 的数量在区间内 / 等于 n |
-| `font_min` / `font_max` | `min` / `max` | — | a 的字号范围 |
-| `stroke_in` | `values` | — | a 的线宽取自给定的值 |
-| `pair_gap` | `min` | `b` | 逐对（id 第一个连字符后的部分相同）间距 ≥ min |
-
-每条断言可以带 `why` / `note` 之类的说明字段，不参与检查。写错类型或参数会报 `E_ASSERT_SPEC`，那条断言不会被悄悄放过。
-
-表头的 `spec：` 一栏写的是**断言查了几条**，不只是"有没有"。写了却没查的（类型不认识、参数不对、对象不存在）会算进"没查"，
-硬规则之外什么都没查时它会直说。**不要把"错误 0"当成"断言都过了"——先看这一栏。**
+表头的 `spec：` 一栏写的是**断言查了几条**，不只是「有没有」。写了却没查的（类型不认识、参数不对、对象不存在）会算进「没查」，
+硬规则之外什么都没查时它会直说。**不要把「错误 0」当成「断言都过了」——先看这一栏。**
 
 **像素层**（几何来源显示"浏览器实测+像素"时）：`check` 自己渲染"原图 / 去掉文字 / 去掉文字再去某个图元"几个版本，
 逐条文字看墨迹下面实际是什么颜色。包围盒会说谎——稀疏的大 path、斜线、圆，框里大部分是空的——所以对比度、
@@ -179,6 +169,17 @@ D5 经济 3/5  点阵场有 3 个孤立的大点，删掉不受影响（--ids �
 
 **"下一轮唯一动作"只能写一条。** 写不出，就写"停"。
 
+### 2.6 盲认：图标、象形图这类「认不认得出」
+
+「像不像一把锁」没法量成几何，但能交给不知情的人去认。做法：
+
+1. 材料里**不许出现图标的名字与顺序**，只给编号（A / B / C…）。字符画或缩略图都行，不要带生成器的任何说明。
+2. 评审者对每个编号只写一句「像什么」和把握有多大（0–1），**先写完再看答案**。
+3. 对照答案：认错的就是下一轮要改的；认对但把握低的，记为遗留。带名字的评审不算盲认——知道答案的人什么都能认出来。
+
+它比六维打分可靠：评审者不需要行号或数值，编不出精确的证据，只需要说出看见了什么。
+看不见图、又没有能看图的评审者时，这条做不了——如实告诉用户「认不认得出没有被检查」。
+
 ---
 
 ## 3. 修改：补丁协议
@@ -199,7 +200,7 @@ forge history                                  # 每轮指标的前后对比：�
 ```
 
 `log` 自己跑一遍 `check`，记下错误数、最小对比度、压花纹条数等，并印出和上一轮的比。
-指标的含义见 `references/interface.md` §2。
+指标的含义见 `references/interface.md` §5。
 
 `verdict` 是**和当前最佳版本比较**的结论：更好 → `keep` 并 `forge snapshot`；没更好或更差 → `rollback`，恢复 `best/`。
 
@@ -228,6 +229,8 @@ forge history                                  # 每轮指标的前后对比：�
 - **规格没说的才交给种子**：`spec` 写要什么，种子填其余。
 
 ```bash
+for s in 1 2 3 4; do python gen.py --seed $s --out out/seed-$s.svg; forge render out/seed-$s.svg; done
+                                                # 一份生成器出一个系列：海报样板支持 --seed / --out（别的生成器照这个样子写）
 forge sheet "out/seed-*.png" --diversity       # 拼图总览 + 两两相似度
 forge view out/seed-3.png --thumb 240x320      # 抽查使用尺寸
 ```
@@ -248,9 +251,9 @@ forge view out/seed-3.png --thumb 240x320      # 抽查使用尺寸
 | 文件 | 说明 |
 |---|---|
 | `asset.svg` | 可编辑源文件：真 `<text>`、固定 `viewBox`、元素有 id、`<title>`/`<desc>` 写清这张图的规则与参数 |
-| `asset@2x.png` | `forge render … -s 2` |
+| `asset@2x.png` | `forge render asset.svg -s 2`（画布与内容一起放大） |
 | `gen.py` | 生成器。顶部 `CONFIG` 是用户唯一需要看的地方 |
-| `spec.json` | 目标状态与断言，下次改图时直接复用 |
+| `spec.json` | 目标状态与断言，下次改图时直接复用；有钩子时连同钩子文件 |
 | `forge_state.json` | 轮次记录：每轮改了什么、保留了什么，以及工具量的指标（错误数、对比度、压花纹……） |
 | `sheet.png` | 成批时的总览 |
 

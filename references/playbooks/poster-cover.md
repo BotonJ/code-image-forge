@@ -1,5 +1,8 @@
 # 海报与封面
 
+> **附加、可选**。这里是海报与封面这一类图的经验，不是方法的一部分：方法与验证器见 `SKILL.md`，
+> 把这里的约束搬进 spec / 钩子 / 评审表的做法见 `references/interface.md` §0.1。
+
 海报与封面是同一个问题的两个尺寸：一块画布、一句话是主角、其余是证据与附注。封面多一条要求——**在缩略图下也要读得出**。
 
 ## 目标状态先写清
@@ -76,4 +79,4 @@ forge ascii out/poster.svg                        # 看不见图时：重量分�
 
 ## 模板
 
-`examples/poster/gen.py`：四种骨架 × 三种画面，改 `CONFIG` 换内容、色相、种子。
+`examples/poster/gen.py`：四种骨架 × 三种画面，改 `CONFIG` 换内容与色相；`python gen.py --seed 3 --out out/seed-3.svg` 换种子出一张。
