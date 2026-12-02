@@ -45,6 +45,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -903,6 +904,7 @@ def cmd_snapshot(a):
 # ------------------------------------------------------------------ selftest
 # 回归用例。每个样本只复现一类缺陷，放在 scripts/selftest/；期望写在下面的表里，不写进样本。
 # b=True 的用例要浏览器（裁剪、像素层）；没有浏览器时报「跳过」，不计入通过。
+_SELFTEST_MARK = "# ------------------------------------------------------------------ selftest"
 class _Result:
     def __init__(self, code, issues, info, out):
         self.code, self.issues, self.info, self.out = code, issues, info, out
@@ -1019,6 +1021,28 @@ def _self_cases():
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def docsync(_):
+        """文档对表：验证器会报的每个代码、每种断言、rules 的每个键，文档里都得找得到——不然文档在悄悄过时。"""
+        bad = []
+        refs = os.path.join(SKILL, "references")
+        read = lambda p: open(p, encoding="utf-8").read()
+        S, I, L = read(os.path.join(SKILL, "SKILL.md")), read(os.path.join(refs, "interface.md")), read(os.path.join(refs, "loop.md"))
+        for t in sorted(K.ASSERT_TYPES):
+            if "`%s`" % t not in S:
+                bad.append("SKILL.md 里没有断言 %s" % t)
+            if "`%s`" % t not in I:
+                bad.append("interface.md 里没有断言 %s" % t)
+        for k in sorted(K.DEFAULT_RULES):
+            if "`%s`" % k not in I:
+                bad.append("interface.md 里没有 rules 的键 %s" % k)
+        src = read(os.path.join(HERE, "forgekit.py")) + read(os.path.join(HERE, "forge.py")).split(_SELFTEST_MARK)[0]
+        for c in sorted(set(re.findall(r'"([EWI]_[A-Z0-9_]+)"', src))):
+            if "`%s`" % c not in I:
+                bad.append("验证器会报 %s，interface.md 的问题代码表里没有" % c)
+            if "`%s`" % c not in L:
+                bad.append("验证器会报 %s，loop.md 的问题代码表里没有" % c)
+        return bad
+
     C = []
 
     def add(tag, name, svg, spec=None, b=False, static=False, **kw):
@@ -1050,6 +1074,9 @@ def _self_cases():
     add("F7", "文件字节数与图元数各有一条上限", "many.svg", "many.json", static=True, want=["W_BYTES", "W_COUNT"])
     add("报错", "断言不成立：报错里写明阈值，不成立的断言通过", "clean.svg", "size.json", static=True,
         want=[("E_ASSERT_SIZE", "宽≥500")], never=["E_ASSERT_ALIGN"], want_out=["断言 2 条：都查了"])
+    add("报错", "font_min 不写 a：只查文字，图元继承来的字号不算；名字写 * 不写 None", "clean.svg", "fontmin.json", static=True,
+        want=[("E_ASSERT_FONT", "t-sub"), ("E_ASSERT_FONT", "t-foot")], never=[("E_ASSERT_FONT", "dot"), ("E_ASSERT_FONT", "bg")],
+        want_out=["* 字号≥30"])
     add("F7", "默认上限：256 KB / 300 个图元", "clean.svg", checks=[defaults])
     add("F8", "侧写同时报最大字号与最宽文字", "profile.svg", want_out=["t-num", "t-title"], checks=[both])
     add("钩子", "spec 里挂钩子：新断言类型能用，正常的不报", "extra.svg", "extra-ok.json", static=True, exit=0,
@@ -1063,6 +1090,7 @@ def _self_cases():
     add("钩子", "钩子里对象不存在：算没查，原因写进表头", "extra.svg", "extra-absent.json", static=True, want_out=["对象不存在 1"])
     add("日志", "log 自己量指标，history 出前后对比；没图可量要明说", "clean.svg", checks=[logflow])
     add("渲染", "render -s 2：画布放大，内容跟着放大（@2x 交付）", "clean.svg", b=True, checks=[scales])
+    add("文档", "文档对表：每个问题代码、每种断言、rules 的每个键，SKILL.md / interface.md / loop.md 里都有", "clean.svg", checks=[docsync])
     return C
 
 

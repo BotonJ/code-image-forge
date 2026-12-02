@@ -1643,7 +1643,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
         if n in skip:                                    # validate_spec 已经报过原因（没识别）
             continue
         typ = a.get("type", "") if isinstance(a, dict) else ""
-        name = "%s %s %s" % (a.get("a"), {"inside": "在…之内", "outside": "不碰", "gap": "间距≥%s" % a.get("min"),
+        name = "%s %s %s" % (a.get("a") or "*", {"inside": "在…之内", "outside": "不碰", "gap": "间距≥%s" % a.get("min"),
                                         "inset": "在…之内且边距≥%s" % a.get("min"), "align": "对齐", "order": "位于…",
                                         "size_min": "不小于", "count": "数量", "font_min": "字号≥%s" % a.get("min"),
                                         "font_max": "字号≤%s" % a.get("max"), "stroke_in": "线宽∈%s" % a.get("values"),
@@ -1756,7 +1756,7 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
                     add("error", "E_ASSERT_COUNT", "%s 数量 %d，不在 [%d, %d]" % (a.get("a"), len(A), lo, hi))
             elif typ in ("font_min", "font_max"):
                 for e in A:
-                    if e["font"] is None:
+                    if e["tag"] != "text" or e["font"] is None:      # 只有文字有字号；图元带着继承来的计算值，不算
                         continue
                     if (typ == "font_min" and e["font"] < float(a.get("min", 0))) or (typ == "font_max" and e["font"] > float(a.get("max", 1e9))):
                         add("error", "E_ASSERT_FONT", "%s 字号 %.0fpx 不满足 %s" % (e["key"], e["font"], name), e["key"])
@@ -1996,8 +1996,8 @@ def _hot_bounds(hot, grid):
 
 
 def _gray_bytes(bmp, w, h):
-    s = bmp.to_gray().resize(w, h)
-    return [lum(s.px[i:i + 3]) for i in range(0, len(s.px), 3)]
+    s = bmp.resize(w, h).to_gray()                      # 先缩小再转灰度：亮度对 RGB 是线性的，结果只差舍入；
+    return [lum(s.px[i:i + 3]) for i in range(0, len(s.px), 3)]   # 反过来做的话每对图都要全分辨率转一遍灰度，成批出图时跑不完
 
 
 def similarity(a, b):

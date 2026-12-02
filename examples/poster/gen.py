@@ -4,6 +4,7 @@
 gen.py — 海报生成器模板。要改内容只动 CONFIG，不用动下面的代码。
 
     python gen.py                                        # → out/poster.svg
+    python gen.py --seed 3 --out out/seed-3.svg          # 换种子出一张；一份生成器出一个系列
     python "<技能目录>/scripts/forge.py" render out/poster.svg
     python "<技能目录>/scripts/forge.py" check  out/poster.svg --spec spec.json
 
@@ -130,7 +131,8 @@ def build(c):
     T = tokens(c)
     W, H, p = T["W"], T["H"], T["pad"]
     r = R.rng(c["seed"], "layout")
-    skel, art = c["seed"] % 4, ARTS[R.rng(c["seed"], "art").choice(sorted(ARTS))]
+    art_name = R.rng(c["seed"], "art").choice(sorted(ARTS))     # desc 里写名字：函数的 repr 带内存地址，同一个种子两次运行文件就不一样了
+    skel, art = c["seed"] % 4, ARTS[art_name]
     bottom, wide = H - p - FOOT, W - 2 * p            # 文字块的底线、满宽
     body = []
 
@@ -168,13 +170,17 @@ def build(c):
         body.append(block)
         foot = R.text("t-footer", W / 2, H - p, c["footer"], T["sz_footer"], T["ink"], anchor="middle", family=T["font"], weight="600")
 
-    desc = "海报 · 骨架 %s · 画面 %s · 色相 %s · 种子 %s" % ("ABCD"[skel], art, c["hue"], c["seed"])
+    desc = "海报 · 骨架 %s · 画面 %s · 色相 %s · 种子 %s" % ("ABCD"[skel], art_name, c["hue"], c["seed"])
     return R.doc(W, H, "\n".join(body + [foot]), title=c["title"][0] + c["title"][1], desc=desc, bg=T["bg"])
 
 
 if __name__ == "__main__":
-    os.makedirs("out", exist_ok=True)
-    path = os.path.join("out", "poster.svg")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(build(CONFIG))
-    print("✓ %s（种子 %s；换种子：改 CONFIG['seed']）" % (path, CONFIG["seed"]))
+    import argparse
+    ap = argparse.ArgumentParser(description="海报生成器：不改代码就能换种子、换输出位置")
+    ap.add_argument("--seed", type=int, help="种子（不写用 CONFIG['seed']）：换的是骨架、画面、密度")
+    ap.add_argument("--out", default="out/poster.svg", help="输出 SVG（默认 out/poster.svg）")
+    a = ap.parse_args()
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as f:
+        f.write(build(CONFIG if a.seed is None else dict(CONFIG, seed=a.seed)))
+    print("✓ %s（种子 %s；换种子：--seed N 或改 CONFIG['seed']）" % (a.out, a.seed if a.seed is not None else CONFIG["seed"]))
