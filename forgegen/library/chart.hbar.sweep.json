@@ -1,0 +1,360 @@
+{
+ "id": "chart.hbar",
+ "generator_sha": "613dbf6cf43a",
+ "date": "2026-12-03",
+ "samples": 10,
+ "n": 20,
+ "valid_rate": 1.0,
+ "min_visible": 0.002,
+ "passed": true,
+ "probes": [
+  {
+   "param": "data",
+   "value": [
+    [
+     "基础设施",
+     31
+    ],
+    [
+     "研发",
+     22
+    ],
+    [
+     "运维",
+     17
+    ],
+    [
+     "市场",
+     9
+    ],
+    [
+     "培训",
+     4
+    ]
+   ],
+   "visible": 0.1164,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "title",
+   "value": "基础设施吃掉了三成预算",
+   "visible": 0.0249,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "subtitle",
+   "value": "各项预算占比 · 按高低排列",
+   "visible": 0.0072,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "source",
+   "value": "示意数据（illustration）",
+   "visible": 0.0028,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "unit",
+   "value": "万",
+   "visible": 0.0055,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "sort",
+   "value": false,
+   "visible": 0.0589,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "highlight",
+   "value": "对账",
+   "visible": 0.043,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "hue",
+   "value": 0,
+   "visible": 0.135,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "dark",
+   "value": true,
+   "visible": 0.9997,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "size",
+   "value": [
+    1080,
+    1080
+   ],
+   "visible": 0.2138,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  }
+ ],
+ "random": [
+  {
+   "params": {
+    "data": [
+     [
+      "一月",
+      12
+     ],
+     [
+      "二月",
+      19
+     ],
+     [
+      "三月",
+      8
+     ]
+    ],
+    "title": "前三个月合计 39 件",
+    "highlight": "对账",
+    "hue": 256
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "基础设施",
+      31
+     ],
+     [
+      "研发",
+      22
+     ],
+     [
+      "运维",
+      17
+     ],
+     [
+      "市场",
+      9
+     ],
+     [
+      "培训",
+      4
+     ]
+    ],
+    "subtitle": "各项预算占比 · 按高低排列",
+    "sort": false,
+    "hue": 106,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "基础设施",
+      31
+     ],
+     [
+      "研发",
+      22
+     ],
+     [
+      "运维",
+      17
+     ],
+     [
+      "市场",
+      9
+     ],
+     [
+      "培训",
+      4
+     ]
+    ],
+    "title": "前三个月合计 39 件",
+    "source": "示意数据（illustration）",
+    "unit": "件",
+    "sort": false,
+    "hue": 99,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "一月",
+      12
+     ],
+     [
+      "二月",
+      19
+     ],
+     [
+      "三月",
+      8
+     ]
+    ],
+    "hue": 314,
+    "dark": true,
+    "size": [
+     1080,
+     1080
+    ]
+   },
+   "errors": 0,
+   "warns": 6,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "title": "基础设施吃掉了三成预算",
+    "source": "示意数据（illustration）",
+    "hue": 205,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "基础设施",
+      31
+     ],
+     [
+      "研发",
+      22
+     ],
+     [
+      "运维",
+      17
+     ],
+     [
+      "市场",
+      9
+     ],
+     [
+      "培训",
+      4
+     ]
+    ],
+    "source": "示意数据（illustration）",
+    "unit": "万",
+    "size": [
+     1600,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 6,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "基础设施",
+      31
+     ],
+     [
+      "研发",
+      22
+     ],
+     [
+      "运维",
+      17
+     ],
+     [
+      "市场",
+      9
+     ],
+     [
+      "培训",
+      4
+     ]
+    ],
+    "highlight": "对账"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "subtitle": "各项预算占比 · 按高低排列",
+    "source": "示意数据（illustration）"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "title": "前三个月合计 39 件",
+    "subtitle": "各项预算占比 · 按高低排列",
+    "unit": "件",
+    "hue": 330,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "title": "基础设施吃掉了三成预算",
+    "subtitle": "各项预算占比 · 按高低排列",
+    "unit": "万",
+    "hue": 291,
+    "dark": true,
+    "size": [
+     1600,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 5,
+   "codes": [],
+   "error": ""
+  }
+ ]
+}

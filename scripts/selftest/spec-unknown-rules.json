@@ -1,0 +1,4 @@
+{
+  "rules": {"margin": 0.04, "contrast": 4.5},
+  "assert": [{"type": "inside", "a": "text", "b": "safe"}]
+}

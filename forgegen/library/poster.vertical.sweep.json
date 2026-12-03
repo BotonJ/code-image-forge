@@ -1,0 +1,268 @@
+{
+ "id": "poster.vertical",
+ "generator_sha": "c1624da9043e",
+ "date": "2026-12-03",
+ "samples": 10,
+ "n": 19,
+ "valid_rate": 1.0,
+ "min_visible": 0.002,
+ "passed": true,
+ "probes": [
+  {
+   "param": "seed",
+   "value": 9999,
+   "visible": 0.0498,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "hue",
+   "value": 0,
+   "visible": 0.1091,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "dark",
+   "value": true,
+   "visible": 0.999,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "size",
+   "value": [
+    1080,
+    1440
+   ],
+   "visible": 0.1903,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "kicker",
+   "value": "开源工作坊 · 第三期",
+   "visible": 0.0043,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "title",
+   "value": [
+    "代码即画笔"
+   ],
+   "visible": 0.1338,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "subtitle",
+   "value": "从零开始：写出你的第一个图形生成器",
+   "visible": 0.1091,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "lines",
+   "value": [
+    "11.02 周日 10:00",
+    "线上 · 免费参加"
+   ],
+   "visible": 0.1317,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "footer",
+   "value": "报名请戳阅读原文",
+   "visible": 0.0037,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  }
+ ],
+ "random": [
+  {
+   "params": {
+    "seed": 1865,
+    "size": [
+     1080,
+     1440
+    ],
+    "kicker": "CODE × DESIGN",
+    "subtitle": "从零开始：写出你的第一个图形生成器"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "kicker": "开源工作坊 · 第三期",
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ],
+    "footer": "报名请戳阅读原文"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 465,
+    "dark": true,
+    "size": [
+     1080,
+     1440
+    ],
+    "title": [
+     "用程序",
+     "画出素材"
+    ],
+    "footer": "报名请戳阅读原文"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 5345,
+    "hue": 64,
+    "kicker": "CODE × DESIGN",
+    "title": [
+     "代码即画笔"
+    ],
+    "subtitle": "图标、海报、纹理，都从几十行代码开始",
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 7450,
+    "dark": true,
+    "size": [
+     1080,
+     1440
+    ],
+    "kicker": "开源工作坊 · 第三期",
+    "title": [
+     "代码即画笔"
+    ],
+    "subtitle": "图标、海报、纹理，都从几十行代码开始"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "size": [
+     1000,
+     1414
+    ],
+    "kicker": "开源工作坊 · 第三期",
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ],
+    "footer": "报名请戳阅读原文"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "hue": 321,
+    "dark": true,
+    "kicker": "开源工作坊 · 第三期",
+    "subtitle": "图标、海报、纹理，都从几十行代码开始"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 3613,
+    "hue": 118,
+    "kicker": "开源工作坊 · 第三期",
+    "subtitle": "从零开始：写出你的第一个图形生成器",
+    "footer": "报名请戳阅读原文"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "hue": 219,
+    "dark": true,
+    "size": [
+     1080,
+     1440
+    ],
+    "title": [
+     "用程序",
+     "画出素材"
+    ],
+    "subtitle": "图标、海报、纹理，都从几十行代码开始",
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "hue": 99,
+    "dark": true,
+    "size": [
+     1000,
+     1414
+    ],
+    "title": [
+     "用程序",
+     "画出素材"
+    ],
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  }
+ ]
+}

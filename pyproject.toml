@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-image-forge"
+version = "0.1.0"
+description = "代码生图的生成器库（forgegen）与闭环工具（forge、recipes、forgekit）"
+requires-python = ">=3.10"
+
+# 私有库：不发到 PyPI，不声明任何依赖。本机装一次：
+#   python -m pip install -e "<技能目录>" --no-deps
+# 装的是当前这个 Python 环境；别的解释器或虚拟环境要各装一次。装不了就退回路径导入：
+#   sys.path.insert(0, "<技能目录>"); import forgegen
+
+[tool.setuptools]
+package-dir = {"" = "scripts", "forgegen" = "forgegen"}
+packages = ["forgegen", "forgegen.library"]
+py-modules = ["recipes", "forgekit", "forge"]
+
+[tool.setuptools.package-data]
+"forgegen.library" = ["*.json", "*.md", "thumbs/*.png", "sheets/*.png"]

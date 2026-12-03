@@ -1,0 +1,1 @@
+{ "extra": "extra_side.py", "assert": [{"type": "count_declared", "a": "t-in", "geom": "side.json", "why": "成立"}] }

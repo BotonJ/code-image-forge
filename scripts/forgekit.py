@@ -1299,12 +1299,25 @@ def _check_assert(a, extra=None):
     return None
 
 
+def _side_file(a, base):
+    """断言的参数里有没有指着磁盘上一个文件的（钩子去读的几何、指标）。有就返回 (参数名, 路径)。
+    只认字符串值、带扩展名、不含空白、按相对 spec 所在目录或绝对路径找得到的；选择器、枚举值不会被当成文件。"""
+    for k, v in a.items():
+        if k in ("type", "a", "b") or not isinstance(v, str) or "." not in v or v.startswith("#") or " " in v:
+            continue
+        p = v if os.path.isabs(v) else os.path.join(base, v)
+        if os.path.isfile(p):
+            return k, p
+    return None
+
+
 def validate_spec(spec, extra=None):
-    """spec 校验。返回 dict(issues, skip, total, unchecked)：skip 是没法按写的查的断言序号（unchecked 带原因，
-    给表头报数用），total 是断言总数。
+    """spec 校验。返回 dict(issues, skip, total, unchecked, declared)：skip 是没法按写的查的断言序号（unchecked 带原因，
+    给表头报数用），total 是断言总数，declared 是读了外部文件的断言序号。
     级别：断言查不了 → error（只有把断言写到能查，这条要求才算数）；rules / canvas 里没被读取的键 → warn；
-    纯说明性的未知顶层键 → info。extra 是已加载的钩子：它注册的断言类型算认识。"""
-    issues, skip, total, unchecked = [], set(), 0, []
+    纯说明性的未知顶层键 → info；断言读外部文件 → info（查了，但核对的可能只是生成器的声明值）。
+    extra 是已加载的钩子：它注册的断言类型算认识。"""
+    issues, skip, total, unchecked, declared = [], set(), 0, [], []
     if not isinstance(spec, dict):
         return dict(issues=[dict(sev="error", code="E_SPEC", el=None, msg="spec.json 的顶层应该是对象，现在是 %s" % type(spec).__name__)],
                     skip=skip, total=total, unchecked=unchecked)
@@ -1330,7 +1343,7 @@ def validate_spec(spec, extra=None):
     if isinstance(rules, dict):
         unk = [k for k in rules if k not in DEFAULT_RULES]
         if unk:
-            add("warn", "W_SPEC", "rules 里的 %s 没有任何规则读取（可用：%s）" % " / ".join(unk), " / ".join(DEFAULT_RULES))
+            add("warn", "W_SPEC", "rules 里的 %s 没有任何规则读取（可用：%s）" % (" / ".join(unk), " / ".join(DEFAULT_RULES)))
     canvas = spec.get("canvas")
     if isinstance(canvas, dict):
         unk = [k for k in canvas if k not in ("w", "h", "bg")]
@@ -1338,17 +1351,24 @@ def validate_spec(spec, extra=None):
             add("warn", "W_SPEC", "canvas 里的 %s 没有被读取——canvas 只认 w / h / bg，写别的画布尺寸核对不会执行" % " / ".join(unk))
     asserts = spec.get("assert")
     if asserts is None:
-        return dict(issues=issues, skip=skip, total=total, unchecked=unchecked)
+        return dict(issues=issues, skip=skip, total=total, unchecked=unchecked, declared=declared)
     if not isinstance(asserts, list):
         add("error", "E_SPEC", "assert 应该是数组，现在是 %s" % type(asserts).__name__)
-        return dict(issues=issues, skip=skip, total=total, unchecked=unchecked)
+        return dict(issues=issues, skip=skip, total=total, unchecked=unchecked, declared=declared)
+    base = os.path.dirname(spec.get("_path") or "")
     for n, a in enumerate(asserts):
         bad = _check_assert(a, extra)
         if bad:
             add("error", "E_ASSERT_SPEC", "第 %d 条，%s" % (n + 1, bad))
             skip.add(n)
             unchecked.append(dict(i=n, why="没识别"))
-    return dict(issues=issues, skip=skip, total=len(asserts), unchecked=unchecked)
+        elif isinstance(a, dict) and _side_file(a, base):
+            side = _side_file(a, base)
+            declared.append(n)
+            add("info", "I_SIDE_FILE", "第 %d 条断言「%s %s」读了外部文件 %s（参数 %s）：验证器不知道这个文件是谁写的；"
+                                     "它若由生成器导出，核对的就是声明值，不是渲染结果" % (
+                                         n + 1, a.get("a", "*"), a.get("type"), os.path.basename(side[1]), side[0]))
+    return dict(issues=issues, skip=skip, total=len(asserts), unchecked=unchecked, declared=declared)
 
 
 # ------------------------------------------------------------------ --extra 钩子

@@ -110,6 +110,7 @@ forge table out/a.svg --static
 | `E_ASSERT_INSIDE` `E_ASSERT_OUTSIDE` `E_ASSERT_GAP` `E_ASSERT_INSET` `E_ASSERT_ALIGN` `E_ASSERT_ORDER` `E_ASSERT_SIZE` `E_ASSERT_COUNT` `E_ASSERT_FONT` `E_ASSERT_STROKE` `E_ASSERT_PAIR` | 错误 | `spec.assert` 里的断言不成立（`E_ASSERT_INSET` 是带内边距的包含）；说明里带阈值 |
 | `E_EXTRA` | 错误 | 钩子函数运行出错。这条断言没查 |
 | `I_ASSERT_ABSENT` | 提示 | 断言的 `b` 不存在（确认 id 没写错）。这条算没查 |
+| `I_SIDE_FILE` | 提示 | 断言读了外部文件（钩子去读的几何、指标）。查了，但核对的可能是生成器导出的声明值，不是渲染结果；表头计「声明值 N 条」 |
 
 **error 必须清零。warn 逐条判断是否接受，并在 `forge log --note` 里写下理由。**
 输出末尾的「侧写」是给评审用的客观量（最宽文字、最大字号、字号阶梯、尺寸种类数），不是分数。

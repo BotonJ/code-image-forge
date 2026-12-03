@@ -114,7 +114,11 @@ forge init --asset poster         # 可选：从样板起步，复制 gen.py + s
 
 ## 6. 第二步：写生成器（短程序）
 
-用积木先接上技能目录（`forge init` 复制出来的 `gen.py` 已经填好这一段）：
+**先查库：** `forge library list`。有对得上的生成器，就 `forge library show <id>` 看参数、`forge library render <id> -o out/a.svg --set 参数=值` 出图，
+然后从 §7 的闭环接着走——不必再写程序。没有对得上的，才照下面自己写；写法照 `forgegen/library/*.py`，
+写完过 `forge library gate` 再入库（`references/interface.md` §10）。
+
+用积木先接上技能目录（`forge init` 复制出来的 `gen.py` 用的是同一招，只是换成 `import forgegen`）：
 
 ```python
 import os, sys
@@ -208,8 +212,8 @@ forge status                               # 该继续还是该停
 `asset.svg`（可编辑）+ `asset@2x.png`（`forge render asset.svg -s 2`）+ `gen.py` + `spec.json`（有钩子带上钩子文件）；
 一批图再加一张 `sheet`。
 
-告诉用户四件事：怎么换内容（改 `CONFIG`）、怎么换风格（改色相与配色关系）、怎么换尺寸（改画布，版面会重算）、
-**哪些检查没做**（例如走了 B2 没有像素层、手册模式没跑验证器）。
+告诉用户四件事：怎么换内容（改 `CONFIG`）、怎么换风格（改色相、明暗这类风格参数——条目的参数表里写了每个参数改了会怎样）、
+怎么换尺寸（改画幅，版面会重算）、**哪些检查没做**（例如走了 B2 没有像素层、手册模式没跑验证器）。
 SVG 用真正的 `<text>`、固定 `viewBox`，交付后仍能在 Illustrator / Figma / Inkscape 里改字。
 
 ## 10. 硬约束：工程默认值，可改
@@ -259,6 +263,8 @@ SVG 用真正的 `<text>`、固定 `viewBox`，交付后仍能在 Illustrator / 
 |---|---|
 | `scripts/forge.py` | 唯一入口：doctor / init / render / measure / check / table / ascii / view / stats / collide / isolate / brief / sheet / tiletest / log / history / status / snapshot。`forge -h` 看全部；`--selftest` 是验证器的回归自检，改过 `forge.py` / `forgekit.py` 就跑 |
 | `scripts/recipes.py` | 生成积木：配色、字阶、二维噪声与 fBm、等值线、散布、Truchet、点阵场、L-system、圆文法、SVG 构件。`python recipes.py --selftest` |
+| `forgegen/` | 生成器库：会积累的生成器。`library/INDEX.md` 是索引（`forge library list`），每个条目带配套 spec、参数空间地图（`*.sweep.json`）与样张 |
+| `pyproject.toml` | 把库装进当前 Python 环境：`python -m pip install -e "<本技能目录>" --no-deps` |
 | `scripts/forgekit.py` | 引擎：位图、渲染、浏览器测量、静态解析、规则、图像分析。内部，不要 import |
 | `references/interface.md` | 接口：给附加技能的承诺——spec 模式、验证器的代码与退出码、钩子、循环纪律、交付物、怎么写一个附加技能 |
 | `references/loop.md` | 闭环细则：观察路径、评审表与盲认、补丁协议、停止规则、成批出图 |

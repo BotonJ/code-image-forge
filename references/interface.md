@@ -72,6 +72,12 @@ code-image-forge 是方法层——「怎么科学地用代码出图」：先写
 ```
 code-image-forge/
 ├── SKILL.md                  方法。技能被触发时加载的就是它
+├── pyproject.toml            打包信息：python -m pip install -e "<技能目录>" --no-deps
+├── forgegen/                 生成器库：会积累的那一部分（§10）
+│   ├── __init__.py           登记（@gen / Param）、出图（svg / render）、索引
+│   ├── gate.py               入库门与扫参
+│   ├── cli.py                forge library … 的实现
+│   └── library/              条目：*.py 生成器、同名 *.spec.json、*.sweep.json（参数空间地图）、INDEX.md、thumbs/、sheets/
 ├── scripts/
 │   ├── forge.py              唯一入口
 │   ├── forgekit.py           引擎（内部，不要 import）
@@ -83,13 +89,16 @@ code-image-forge/
 │   ├── representation.md     表示法
 │   ├── concepts.md           概念对照（想知道「为什么这样设计」时读）
 │   └── playbooks/            四类素材的经验——附加、可选
-├── examples/                 四类素材的样板生成器，`forge init` 的来源
-├── docs/                     交接与调研记录；执行任务不需要读
+├── examples/                 四类素材的样板：调用库的 gen.py、spec 与实际输出，`forge init` 的来源
+├── docs/                     决策记录、交接与调研；执行任务不需要读
 └── SOURCES.md
 ```
 
 安装：把整个目录复制或做目录联接到 agent 的技能目录（例如 `~/.agents/skills/code-image-forge`）。联接保持单一来源。
 脚本只依赖自己的目录，从任何工作目录调用都行。
+
+库可以额外装进当前 Python 环境：`python -m pip install -e "<技能目录>" --no-deps`（不联网、无依赖）。
+装的是这个解释器；别的解释器或虚拟环境要各装一次。装不了就退回路径导入（§1.3）。
 
 ### 1.3 入口与环境
 
@@ -114,6 +123,16 @@ SKILL_DIR = r"<技能目录>"                      # code-image-forge 所在的�
 sys.path.insert(0, os.path.join(SKILL_DIR, "scripts"))
 import recipes as R                            # 纯标准库，不装任何包
 ```
+
+用库里的生成器（§10；装没装都行，没装就先把 `<技能目录>` 本身插进 `sys.path`）：
+
+```python
+import forgegen as G
+G.svg("poster.vertical", seed=3)                         # → SVG 文本；参数名或取值写错抛 ValueError
+G.render("icon.line", "out/lock.svg", glyph="lock", png=4)     # 写 SVG，顺带一张 4 倍的 PNG
+```
+
+命令行是同一个库：`forge library list / show / render`。
 
 ## 2. `spec.json` 模式
 
@@ -185,7 +204,8 @@ spec 是**目标状态**：什么叫做完。它和生成器一起写、一起�
 5. 一切随机来自 `R.rng(seed, 用途)`；同种子必得同一文件。
 6. 顶部 `CONFIG` 是用户唯一要看的地方；交付的 `gen.py` 能重跑出同一个文件。
 7. **验证器只看包围盒和样式**（§4.4）：线段端点、圆心半径、路径数据它都看不到。需要这些的检查，让生成器把几何另存一份
-   （例如 `out/a.geom.json`），钩子去读。
+   （例如 `out/a.geom.json`），钩子去读。`check` 会把读了外部文件的断言标成**声明值**（`I_SIDE_FILE`，表头计数）：
+   它查了，但验证器不知道那个文件是谁写的——生成器导出的值和它自己声明的意图总是对的，这不等于渲染结果对。
 8. 包围盒会说谎：稀疏的大 path、斜线、圆，框里大部分是空的。有浏览器时，对比度、压花纹、文字的 `outside` 都按像素判；
    没有浏览器时按包围盒估计。
 
@@ -217,6 +237,8 @@ spec 是**目标状态**：什么叫做完。它和生成器一起写、一起�
 | `forge brief SVG [--spec S] [--extra 钩子] [--static]` | 给评审者的事实简报 | 0 |
 | `forge table` `ascii` `view` `stats` `isolate` `sheet` `tiletest` `collide` | 观察手段，见 `SKILL.md` 与 `loop.md` | 0（`collide` 有 ✗、`tiletest` 有缝时 1） |
 | `forge log` `history` `status` `snapshot` | 轮次纪律，见 §6 | 0；`log` 既没 `--svg` 也没 `--no-check` 时 2 |
+| `forge library list\|show\|render` | 生成器库：读索引、看参数表、出图（§10） | 0；id 或参数写错 2 |
+| `forge library gate [id …]` `index --write` `check` | 入库门、重写索引、日常检查（§10） | `gate` 有条目没过 1，没有浏览器 2；`check` 有问题 1 |
 | `forge --selftest` | 回归自检 | 有失败 1 |
 
 退出码约定，附加技能可以据此分支：
@@ -244,6 +266,7 @@ spec 是**目标状态**：什么叫做完。它和生成器一起写、一起�
 
 表头 `spec：` 一栏有四种写法：`无——硬规则之外什么都没查` · `有，没有 assert——硬规则之外什么都没查` ·
 `有  断言 N 条：都查了` · `有  断言 N 条：查了 x，没查 y（原因 计数…）`。
+有断言读外部文件时，后两种后面跟 `（声明值 k 条）`。
 几何来源三种：`浏览器实测` · `浏览器实测+像素`（像素层做成了）· `静态近似`。
 
 每条问题一行：级别符号（`✗` error、`!` warn、`·` info）、代码、说明、括号里的元素 key。不成立的断言，说明里带阈值。
@@ -297,6 +320,7 @@ spec 是**目标状态**：什么叫做完。它和生成器一起写、一起�
 | `E_ASSERT` | 错误 | 断言的选择器无法识别、`a` 找不到任何元素、缺参数 |
 | `E_ASSERT_INSIDE` `E_ASSERT_OUTSIDE` `E_ASSERT_GAP` `E_ASSERT_INSET` `E_ASSERT_ALIGN` `E_ASSERT_ORDER` `E_ASSERT_SIZE` `E_ASSERT_COUNT` `E_ASSERT_FONT` `E_ASSERT_STROKE` `E_ASSERT_PAIR` | 错误 | §2.3 的断言不成立（`E_ASSERT_PAIR` 是 `pair_gap` 找不到配对） |
 | `I_ASSERT_ABSENT` | 提示 | 断言的 `b` 不存在：这条没有对象可查，算没查。确认 id 没写错 |
+| `I_SIDE_FILE` | 提示 | 断言的参数指向磁盘上一个文件（钩子去读的几何、指标）。验证器不知道这个文件是谁写的；它若由生成器导出，这条核对的是声明值，不是渲染结果。表头计数 |
 | `E_EXTRA` | 错误 | 钩子函数运行出错。这条断言没查，`check` 不跟着崩 |
 | `W_SPEC` / `I_SPEC` | 警告 / 提示 | `rules` / `canvas` 里没被读取的键 / 没有任何检查读取的顶层键 |
 
@@ -484,10 +508,84 @@ forge history [--only errors,contrast_min]
 
 **承诺的**（附加技能可以依赖）：§4.1 的子命令、参数与退出码约定；§2 的 spec 模式；§2.3 断言的语义与参数名；
 问题代码的前缀与级别含义（`E_` 必须修、`W_` 逐条判断、`I_` 只报数）；§4.2 JSON 里列出的键；§4.4 `measure` 输出里列出的键；
-§4.5 钩子协议（`CHECKS` / `PARAMS` / `METRICS`、函数签名、`ctx` 的成员）；§3 `recipes` 公开函数的名字与位置参数。
+§4.5 钩子协议（`CHECKS` / `PARAMS` / `METRICS`、函数签名、`ctx` 的成员）；§3 `recipes` 公开函数的名字与位置参数；
+§10.4 列出的库的接口。
 
 **不承诺的**：`forgekit` 的其它函数；`info` 里侧写字段的具体内容；输出的中文措辞；工程默认值的具体数字
 （会随校准调整，调整时更新 `SKILL.md` 的表）；`--selftest` 的用例清单。
 
 **改动规矩**：只增不改。要改已有的语义，先在本文登记「将变」并保留旧写法至少一个版本；`forge.py --selftest` 全绿才提交。
 新增一种断言、一个问题代码或一个 `rules` 的键时，本文同步——「文档对表」用例会拦住漏掉的。
+
+## 10. 生成器库（`forgegen`）
+
+技能、工具、库各管一件事（`docs/决策记录-2026-12-03-生成器库.md`）：技能管方法，工具管渲染与校验，库管会积累的生成器。
+**模型只做「选哪个生成器、参数填多少」，图由确定性程序算出来**——换工具、换模型不改变结果；
+库每多一个条目，就有一类图从「模型现写代码」变成「查索引加填参」。
+
+### 10.1 用法
+
+```bash
+forge library list                                   # 读索引总表：动手前先查这里
+forge library show poster.vertical                   # 一个条目的参数表：每个参数改它会怎样
+forge library render icon.line -o out/lock.svg --set glyph=lock --png 4
+forge library gate [id …] [--samples 10] [--min-valid 0.9]   # 入库门；要浏览器；有条目没过返回 1
+forge library index --write                          # 过门之后重写 INDEX.md
+forge library check                                  # 日常检查，不用浏览器；--selftest 也跑它
+```
+
+命中了：填参数 → 出图 → 照常进闭环（spec 用条目配套的那份，拷到工作目录再改）。
+没命中：照 §10.2 新写一个，过门之后再进索引。
+
+### 10.2 写一个条目
+
+`forgegen/library/<类别>.py`：
+
+```python
+from forgegen import gen, Param
+import recipes as R
+
+@gen(id="poster.vertical", makes="竖版活动海报：小标、大标题、副标题、信息行、页脚", spec="poster.spec.json",
+     notes="给模型的提醒：擅长什么、什么时候不该用",
+     params=dict(
+         seed=Param("种子：选骨架、画面与密度", 7, lo=1, hi=9999),                     # 范围：调用时校验，扫参时随机采
+         scheme=Param("配色关系", "split", choices=["analog", "complement", "split", "mono"]),   # 候选值：同上
+         title=Param("标题：每行一项", ["短程序", "长画面"], content=True, alts=[["代码即画笔"]]),    # 内容参数：给了 alts 才扫得动
+     ))
+def build(c):                        # c 是全部参数的取值；返回完整 SVG 文本；一切随机来自 c["seed"]
+    …
+```
+
+规矩：
+
+- `id` 用点号分层（类别.变体）；`makes` 一句话说清做什么用的图；`notes` 说清边界。
+- 参数是语义性的（种子、色相、留白、内容），不是坐标。`desc` 写「改它会怎样」——那是模型填参时唯一看得到的话。
+- `fn(c)` 不读全局状态、不读时钟、不依赖导入顺序；随机流与行尾都固定。
+- 配套 `spec` 与本文件同目录；断言先用必然失败的值证伪一遍（`SKILL.md` §5）。
+- 包名是 `forgegen` 而不是 `forge`：生成器都把 `scripts/` 插在搜索路径最前面，`import forge` 会撞上 `forge.py`。
+
+### 10.3 入库门
+
+四关都过才进索引，数字由工具量：
+
+| 关 | 查什么 | 不过，多半是 |
+|---|---|---|
+| 确定性 | 两个独立进程、默认参数，SVG 字节相同 | 读了全局状态，或依赖了哈希随机化 |
+| spec | 断言写得都能查；默认参数下硬错误为 0 | spec 或默认值有问题 |
+| 语义参数 | 可扫参数 ≥ 2；每个单独改动后，渲染结果都有看得见的变化（差异像素 ≥ 0.2%） | 这是手摆坐标的成品，不是生成器 |
+| 扫参 | 每个可扫参数各一个样本，加 10 个随机组合，逐个 `check`；零错误的比例 ≥ 90% | 参数空间里有大片不合法的区域 |
+
+扫参结果 `<id>.sweep.json` 是参数空间地图：哪些取值合法、不合法的样本改过哪些参数、常见错误是什么。
+它记着生成器源文件的指纹——**生成器改了，地图作废**，`forge library check` 会报过期。
+样张在 `sheets/<id>.png`（不合法的画红框），默认那张的缩略图在 `thumbs/<id>.png`。
+
+90% 与 0.2% 是启动先验，没有校准样本。合法率只量「不出错」，量不了「好不好看」。
+
+入库先留人工关口：执行者在工作目录里产出候选条目，由人跑 `gate` 与 `index --write`。
+
+### 10.4 承诺的
+
+`gen(id, makes, medium, spec, params, notes)` 与 `Param(desc, default, choices, lo, hi, step, alts, content)` 的参数名；
+`svg(id, **参数)` 返回 SVG 文本、`render(id, out, png=None, **参数)` 返回 `(SVG 路径, PNG 路径或 None)`（`png` 是倍数，这个名字是保留的，条目参数不能叫它）；
+参数名或取值写错抛 `ValueError`；`INDEX.md` 由工具生成、总表在前。
+不承诺 `gate.py` 的内部函数。

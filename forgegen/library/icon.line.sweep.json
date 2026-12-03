@@ -1,0 +1,146 @@
+{
+ "id": "icon.line",
+ "generator_sha": "263f6088c164",
+ "date": "2026-12-03",
+ "samples": 10,
+ "n": 14,
+ "valid_rate": 1.0,
+ "min_visible": 0.002,
+ "passed": true,
+ "probes": [
+  {
+   "param": "glyph",
+   "value": "alert",
+   "visible": 0.3071,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "stroke",
+   "value": 1.5,
+   "visible": 0.2518,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "hue",
+   "value": 0,
+   "visible": 0.2606,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "dark",
+   "value": true,
+   "visible": 1.0,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  }
+ ],
+ "random": [
+  {
+   "params": {
+    "stroke": 3,
+    "hue": 122,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "hue": 37
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "stroke": 1.5,
+    "hue": 309
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "stroke": 3
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "hue": 289
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "glyph": "nodes",
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "glyph": "key",
+    "hue": 225
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "glyph": "eye",
+    "stroke": 1.5,
+    "hue": 134,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "glyph": "eye",
+    "stroke": 1.5,
+    "hue": 144
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  }
+ ]
+}

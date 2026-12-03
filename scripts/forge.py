@@ -31,6 +31,13 @@ forge.py — 代码生图的闭环工具箱：渲染 / 测量 / 校验 / 观察 
     python scripts/forge.py snapshot out/a.svg out/a.png        # 存为当前最佳
     python scripts/forge.py status
 
+    生成器库（先查索引；命中了就只填参数，命中不了才自己写生成器）：
+    python scripts/forge.py library list                       # 读索引
+    python scripts/forge.py library show poster.vertical      # 一个条目的参数表
+    python scripts/forge.py library render icon.line -o out/lock.svg --set glyph=lock --png 4
+    python scripts/forge.py library gate [id …]               # 入库门：确定性 / spec / 语义参数 / 扫参
+    python scripts/forge.py library index --write             # 过门之后重写索引
+
     改过验证器之后：
     python scripts/forge.py --selftest                         # 回归：scripts/selftest/ 的样本逐个过 check
 
@@ -201,6 +208,7 @@ def analyze(svg_path, spec, static=False, metrics=None, want_pixels=True, extra_
     if note:
         issues = [dict(sev="warn", code="W_NO_PIXELS", msg=note, el=None)] + issues
     info["assert_total"] = v["total"]
+    info["declared"] = v["declared"]
     info["unchecked"] = v["unchecked"] + info.get("unchecked", [])
     info["pixels"] = bool(px)
     return g, hook_issues + v["issues"] + issues, info
@@ -214,12 +222,14 @@ def _spec_status(has_spec, info):
     if not total:
         return "有，没有 assert——硬规则之外什么都没查"
     un = info.get("unchecked") or []
+    dec = len(info.get("declared") or [])
+    tag = "（声明值 %d 条）" % dec if dec else ""            # 查了，但读的是外部文件：核对的可能是生成器的声明值，不是渲染结果
     if not un:
-        return "有  断言 %d 条：都查了" % total
+        return "有  断言 %d 条：都查了%s" % (total, tag)
     why = {}
     for u in un:
         why[u["why"]] = why.get(u["why"], 0) + 1
-    return "有  断言 %d 条：查了 %d，没查 %d（%s）" % (total, total - len(un), len(un), "、".join("%s %d" % kv for kv in why.items()))
+    return "有  断言 %d 条：查了 %d，没查 %d（%s）%s" % (total, total - len(un), len(un), "、".join("%s %d" % kv for kv in why.items()), tag)
 
 
 def numbered(g):
@@ -901,6 +911,15 @@ def cmd_snapshot(a):
     return 0
 
 
+# ------------------------------------------------------------------ library
+def cmd_library(a):
+    """生成器库的子命令。实现都在 forgegen 包里；没安装时用技能目录里的那一份。"""
+    if SKILL not in sys.path:
+        sys.path.insert(0, SKILL)
+    import forgegen.cli
+    return forgegen.cli.run(a, sys.modules[__name__])
+
+
 # ------------------------------------------------------------------ selftest
 # 回归用例。每个样本只复现一类缺陷，放在 scripts/selftest/；期望写在下面的表里，不写进样本。
 # b=True 的用例要浏览器（裁剪、像素层）；没有浏览器时报「跳过」，不计入通过。
@@ -1021,6 +1040,30 @@ def _self_cases():
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def library(_):
+        """生成器库：每个条目两个进程产出一致、扫参结果对得上这一版、索引没过期；出图与样板一致；写错参数要报。"""
+        bad, d = [], tempfile.mkdtemp(prefix="forge-selftest-lib-")
+        try:
+            c, o = _self_run(["library", "check"])
+            if c != 0:
+                bad.append("library check 没通过：%s" % o.strip()[-300:])
+            out = os.path.join(d, "key.svg")
+            c, o = _self_run(["library", "render", "icon.line", "-o", out, "--set", "glyph=key"])
+            ref = open(os.path.join(SKILL, "examples", "icon", "out", "icon-key.svg"), encoding="utf-8").read().replace("\r\n", "\n")
+            if c != 0 or not os.path.isfile(out):
+                bad.append("library render 没有产出：%s" % o.strip()[-200:])
+            elif open(out, encoding="utf-8").read() != ref:
+                bad.append("库出的 icon-key.svg 与样板 examples/icon/out/icon-key.svg 不一致")
+            c, o = _self_run(["library", "render", "icon.line", "-o", out, "--set", "glyph=padlock"])
+            if c != 2 or "padlock" not in o:
+                bad.append("参数取值写错应该退出 2 并说明现在给的是什么，现在是 %s" % c)
+            c, o = _self_run(["library", "show", "posterr.vertical"])
+            if c != 2 or "poster.vertical" not in o:
+                bad.append("id 写错应该退出 2 并提示相近的 id，现在是 %s" % c)
+            return bad
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def docsync(_):
         """文档对表：验证器会报的每个代码、每种断言、rules 的每个键，文档里都得找得到——不然文档在悄悄过时。"""
         bad = []
@@ -1074,13 +1117,17 @@ def _self_cases():
     add("F7", "文件字节数与图元数各有一条上限", "many.svg", "many.json", static=True, want=["W_BYTES", "W_COUNT"])
     add("报错", "断言不成立：报错里写明阈值，不成立的断言通过", "clean.svg", "size.json", static=True,
         want=[("E_ASSERT_SIZE", "宽≥500")], never=["E_ASSERT_ALIGN"], want_out=["断言 2 条：都查了"])
+    add("报错", "rules 里有不认识的键：列出可用键，check 不跟着崩", "clean.svg", "spec-unknown-rules.json", static=True, exit=0,
+        want=[("W_SPEC", "contrast")], want_out=["min_contrast"], never=["E_SPEC"])
     add("报错", "font_min 不写 a：只查文字，图元继承来的字号不算；名字写 * 不写 None", "clean.svg", "fontmin.json", static=True,
         want=[("E_ASSERT_FONT", "t-sub"), ("E_ASSERT_FONT", "t-foot")], never=[("E_ASSERT_FONT", "dot"), ("E_ASSERT_FONT", "bg")],
         want_out=["* 字号≥30"])
     add("F7", "默认上限：256 KB / 300 个图元", "clean.svg", checks=[defaults])
     add("F8", "侧写同时报最大字号与最宽文字", "profile.svg", want_out=["t-num", "t-title"], checks=[both])
-    add("钩子", "spec 里挂钩子：新断言类型能用，正常的不报", "extra.svg", "extra-ok.json", static=True, exit=0,
-        want_out=["都查了"], checks=[quiet])
+    add("钩子", "spec 里挂钩子：新断言类型能用，正常的不报；选择器与枚举值不会被当成外部文件", "extra.svg", "extra-ok.json", static=True,
+        exit=0, want_out=["都查了"], never=["I_SIDE_FILE"], checks=[quiet])
+    add("钩子", "钩子读外部文件：查了，但表头与提示都标明是声明值", "extra.svg", "spec-side.json", static=True, exit=0,
+        want=[("I_SIDE_FILE", "side.json")], want_out=["声明值 1 条", "都查了"], never=["E_SPEC", "E_DECLARED_COUNT"])
     add("钩子", "钩子断言不成立：必须报", "extra.svg", "extra-bad.json", static=True, want=["E_CENTER_IN"])
     add("钩子", "钩子断言的参数写错：和内置断言一样明说", "extra.svg", "extra-param.json", static=True, want=[("E_ASSERT_SPEC", "「min」")])
     add("钩子", "钩子自己出错：报错、算没查，check 不跟着崩", "extra.svg", "extra-boom.json", static=True, want=["E_EXTRA"], want_out=["没查 1"])
@@ -1091,6 +1138,7 @@ def _self_cases():
     add("日志", "log 自己量指标，history 出前后对比；没图可量要明说", "clean.svg", checks=[logflow])
     add("渲染", "render -s 2：画布放大，内容跟着放大（@2x 交付）", "clean.svg", b=True, checks=[scales])
     add("文档", "文档对表：每个问题代码、每种断言、rules 的每个键，SKILL.md / interface.md / loop.md 里都有", "clean.svg", checks=[docsync])
+    add("库", "生成器库：出图可复现、扫参不过期、索引对得上；出图与样板一致；参数或 id 写错要报", "clean.svg", checks=[library])
     return C
 
 
@@ -1278,6 +1326,30 @@ def main(argv=None):
     s.set_defaults(fn=cmd_snapshot)
     s = sub.add_parser("selftest", help="回归自检：scripts/selftest/ 的样本逐个过 check；改过 forge.py / forgekit.py 就跑")
     s.set_defaults(fn=cmd_selftest)
+    s = sub.add_parser("library", help="生成器库：先查索引，命中了只填参数；新写的生成器过门再进来")
+    ls = s.add_subparsers(dest="lcmd", required=True, title="库命令")
+    x = ls.add_parser("list", help="读索引的总表：有哪些生成器、各自能扫哪些参数")
+    x.set_defaults(fn=cmd_library)
+    x = ls.add_parser("show", help="一个条目的参数表：每个参数改它会怎样")
+    x.add_argument("id", help="生成器 id，例如 poster.vertical")
+    x.set_defaults(fn=cmd_library)
+    x = ls.add_parser("render", help="用库里的生成器出一张图")
+    x.add_argument("id", help="生成器 id")
+    x.add_argument("-o", "--out", required=True, help=OUT + "（SVG）")
+    x.add_argument("--png", dest="scale", type=float, help="顺带渲染 PNG：给倍数（4 出 4 倍图）；不给只出 SVG")
+    x.add_argument("--set", action="append", dest="param", metavar="参数=值",
+                   help="要改的参数，可重复；值按 JSON 读：--set seed=3 --set dark=true --set title='[\"a\",\"b\"]'")
+    x.set_defaults(fn=cmd_library)
+    x = ls.add_parser("gate", help="入库门：确定性 / spec / 语义参数 / 扫参，四关都过才进索引")
+    x.add_argument("ids", nargs="*", help="查哪些生成器（默认全部）")
+    x.add_argument("--samples", type=int, default=10, help="随机组合的扫参样本数（默认 10；另加每个可扫参数各一个）")
+    x.add_argument("--min-valid", type=float, default=0.9, help="合法率下限（默认 0.9，启动先验）")
+    x.set_defaults(fn=cmd_library)
+    x = ls.add_parser("index", help="索引正文：不给 --write 只打印")
+    x.add_argument("--write", action="store_true", help="写进 forgegen/library/INDEX.md（gate 之后跑）")
+    x.set_defaults(fn=cmd_library)
+    x = ls.add_parser("check", help="日常检查（不用浏览器）：每个条目出图是否可复现、扫参结果是否过期、索引是否对得上")
+    x.set_defaults(fn=cmd_library)
 
     a = ap.parse_args(argv)
     for p in ("svg", "src", "png"):

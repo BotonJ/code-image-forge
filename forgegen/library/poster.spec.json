@@ -1,0 +1,26 @@
+{
+  "asset": "poster",
+  "use": {
+    "sizes": [[1200, 1600]],
+    "medium": "竖版海报（A3 打印 / 公众号长图头图）",
+    "must_work_at": []
+  },
+  "rules": {
+    "margin": 0.04,
+    "bleed": ["g:g-art", "g:g-bg-art", "#panel"]
+  },
+  "assert": [
+    {"type": "inside", "a": "g:g-text", "b": "safe", "why": "文字块不贴边"},
+    {"type": "inside", "a": "#t-footer", "b": "safe", "why": "页脚不贴边"},
+    {"type": "outside", "a": "text", "b": "g:g-art", "why": "文字不压在画面上（满底画面另有实色面板承载）"},
+    {"type": "gap", "a": "g:g-text", "b": "#t-footer", "min": 16, "why": "正文与页脚之间留出间隔"},
+    {"type": "font_min", "a": "text", "min": 24, "why": "海报上不出现小于 24px 的字"},
+    {"type": "font_max", "a": "#t-kicker", "max": 26, "why": "小标就是小标，不要抢标题"}
+  ],
+  "forbid": [
+    "文字压在花纹或点阵上",
+    "标题与副标题字号接近、分不出层级",
+    "一图中出现 4 种以上填充色"
+  ],
+  "budget": {"rounds": 4}
+}
