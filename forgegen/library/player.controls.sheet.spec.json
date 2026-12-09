@@ -1,0 +1,24 @@
+{
+  "asset": "icon.transport.sheet",
+  "use": {
+    "medium": "四个播放控制图标的总览（每个放大若干倍）"
+  },
+  "canvas": {"w": 504, "h": 144},
+  "rules": {
+    "margin": 0.02,
+    "min_font": 0,
+    "max_elements": 80,
+    "max_colors": 4
+  },
+  "assert": [
+    {"type": "count", "a": ".icon", "min": 1, "max": 12, "why": "每个图形在总览里各出现一次"},
+    {"type": "inside", "a": ".icon", "b": "safe", "why": "每个图标都落在自己的格子里"},
+    {"type": "count", "a": ".cell", "min": 1, "max": 12, "why": "每个图标都有一个底格"},
+    {"type": "stroke_in", "a": "path", "values": [4.5, 6, 8, 9, 12, 18], "why": "线宽 × 放大倍数：整套一致"}
+  ],
+  "forbid": [
+    "图标之间视觉重量相差悬殊",
+    "格子里的图标不居中"
+  ],
+  "budget": {"rounds": 2}
+}

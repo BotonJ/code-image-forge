@@ -1,0 +1,33 @@
+{
+  "asset": "media.ring",
+  "use": {
+    "sizes": [[120, 120]],
+    "must_work_at": [[96, 96]],
+    "medium": "音乐播放器 · 正在播放的圆形进度环"
+  },
+  "canvas": {"w": 120, "h": 120},
+  "rules": {
+    "margin": 0.04,
+    "min_font": 12,
+    "max_elements": 8,
+    "max_colors": 5
+  },
+  "assert": [
+    {"type": "inside", "a": ".track", "b": "safe", "why": "整条外环完整落在安全边距内"},
+    {"type": "inside", "a": ".percent", "b": "safe", "why": "百分比没有越出画幅"},
+    {"type": "inset", "a": ".percent", "b": ".track", "min": 4, "why": "数字与环之间至少留 4px，不压线"},
+    {"type": "align", "a": ".percent", "b": "canvas", "edge": "center", "tol": 3, "why": "数字水平居中"},
+    {"type": "align", "a": ".percent", "b": "canvas", "edge": "middle", "tol": 3, "why": "数字垂直居中"},
+    {"type": "count", "a": "text", "n": 1, "why": "中间只有一个百分比，是真 text"},
+    {"type": "font_min", "a": "text", "min": 12, "why": "数字不小于最小字号"},
+    {"type": "count", "a": ".progress", "n": 1, "why": "有且只有一段进度弧"},
+    {"type": "count", "a": ".track", "n": 1, "why": "有且只有一条轨道环"},
+    {"type": "stroke_in", "a": "path", "values": [4.8, 6, 6.4, 8, 10, 10.67, 13.33], "why": "轨道与进度弧同一个线宽（线宽 × 画幅倍率）"}
+  ],
+  "forbid": [
+    "进度弧不从 12 点方向起",
+    "百分比文字被环压住",
+    "0% 或 100% 时出现看不见的弧或多余的文字"
+  ],
+  "budget": {"rounds": 3}
+}

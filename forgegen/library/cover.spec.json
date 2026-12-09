@@ -1,0 +1,72 @@
+{
+  "asset": "cover",
+  "use": {
+    "sizes": [
+      [
+        1920,
+        1080
+      ],
+      [
+        1600,
+        900
+      ]
+    ],
+    "must_work_at": [],
+    "medium": "横版 16:9 封面（文章头图 / 幻灯片封面 / 视频封面）"
+  },
+  "rules": {
+    "margin": 0.04,
+    "bleed": [
+      "g:g-art"
+    ],
+    "min_font": 18
+  },
+  "assert": [
+    {
+      "type": "inside",
+      "a": "g:g-text",
+      "b": "safe",
+      "why": "文字块不贴边"
+    },
+    {
+      "type": "inside",
+      "a": "#t-footer",
+      "b": "safe",
+      "why": "页脚不贴边"
+    },
+    {
+      "type": "outside",
+      "a": "text",
+      "b": "g:g-art",
+      "why": "文字不压在右侧画面上"
+    },
+    {
+      "type": "gap",
+      "a": "g:g-text",
+      "b": "#t-footer",
+      "min": 16,
+      "why": "信息行与页脚之间留出间隔，页脚不像第四行信息行"
+    },
+    {
+      "type": "font_min",
+      "a": "text",
+      "min": 18,
+      "why": "整张图缩到 800×450 时最小的字是 7.5px：再小就读不出"
+    },
+    {
+      "type": "font_max",
+      "a": "#t-kicker",
+      "max": 24,
+      "why": "小标就是小标，不要抢标题"
+    }
+  ],
+  "forbid": [
+    "文字压在花纹或点阵上",
+    "标题与副标题字号接近、分不出层级",
+    "主标题超过 12 个字：缩略图上只读得到它",
+    "一图中出现 4 种以上填充色"
+  ],
+  "budget": {
+    "rounds": 4
+  }
+}

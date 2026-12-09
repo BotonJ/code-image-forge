@@ -68,7 +68,17 @@ def run(a, F):
             print("! 入库门要渲染和实测几何，没有找到浏览器（Chrome / Edge）")
             return 2
         bad = []
-        todo = [G.get(i) for i in (a.ids or [])] or G.entries()
+        if getattr(a, "dir", None):
+            d = os.path.abspath(a.dir)
+            todo = gate.load_candidates(d)
+            if not todo:
+                print("! %s 里没有候选条目：目录下要有含 @gen( 的 .py 文件与它引用的 spec" % _rel(d))
+                return 2
+            print("候选条目（%s）：%s" % (_rel(d), "、".join(e.id for e in todo)))
+        else:
+            todo = [G.get(i) for i in (a.ids or [])] or G.entries()
+        if a.ids:
+            todo = [e for e in todo if e.id in a.ids]
         for e in todo:
             if not gate.gate(e, F, K, samples=a.samples, min_valid=a.min_valid):
                 bad.append(e.id)

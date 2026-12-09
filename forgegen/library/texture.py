@@ -61,7 +61,7 @@ STYLES = {"halftone": tile_halftone, "contour": tile_contour, "truchet": tile_tr
 
 
 @gen(id="texture.tile", makes="可平铺的无缝底纹：网页背景、海报底、PPT 底图", spec="texture.spec.json",
-     notes="上面压正文前先看 `forge stats` 的墨量；拼起来有没有缝用 `forge tiletest`。",
+     notes="上面压正文前先看 `forge stats` 的墨量；拼起来有没有缝用 `forge tiletest`。要压字就把 ink 调到 0.15–0.3，不要事后改 SVG。",
      params=dict(
          seed=Param("种子：噪声场的起伏、格子数", 7, lo=1, hi=9999),
          style=Param("画面：halftone 半调点阵 / contour 等值线 / truchet 弧线 / lines 波纹线", "halftone",
@@ -70,8 +70,11 @@ STYLES = {"halftone": tile_halftone, "contour": tile_contour, "truchet": tile_tr
          period=Param("噪声周期：一个瓦片里起伏几次，越大越密", 3, lo=1, hi=6),
          hue=Param("色相 0–360", 226, lo=0, hi=359),
          dark=Param("深色底", False, choices=[False, True]),
+         ink=Param("图案浓淡：1 是原样，越小越淡。要压正文时 0.15–0.3", 1.0, lo=0.1, hi=1.0, step=0.05),
      ))
 def build(c):
     T = R.palette(c["hue"], "analog", c["dark"])
-    return R.doc(c["S"], c["S"], STYLES[c["style"]](c, T), title="texture " + c["style"],
-                 desc="无缝纹理 · 画面 %s · 噪声周期 %s · 色相 %s · 种子 %s" % (c["style"], c["period"], c["hue"], c["seed"]), bg=T["bg"])
+    body = R.group("g-ink", STYLES[c["style"]](c, T), opacity=c["ink"])      # 整幅图案在一层里：浓淡就是这一层的不透明度
+    return R.doc(c["S"], c["S"], body, title="texture " + c["style"],
+                 desc="无缝纹理 · 画面 %s · 噪声周期 %s · 色相 %s · 浓淡 %s · 种子 %s" % (
+                     c["style"], c["period"], c["hue"], c["ink"], c["seed"]), bg=T["bg"])

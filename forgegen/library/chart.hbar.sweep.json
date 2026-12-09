@@ -1,11 +1,11 @@
 {
  "id": "chart.hbar",
- "generator_sha": "613dbf6cf43a",
- "date": "2026-12-03",
+ "generator_sha": "76abef27660d",
+ "date": "2026-12-09",
  "samples": 10,
  "n": 20,
  "valid_rate": 1.0,
- "min_visible": 0.002,
+ "min_visible": 0.001,
  "passed": true,
  "probes": [
   {
@@ -35,7 +35,8 @@
    "visible": 0.1164,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "title",
@@ -43,7 +44,8 @@
    "visible": 0.0249,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "subtitle",
@@ -51,7 +53,8 @@
    "visible": 0.0072,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "source",
@@ -59,7 +62,8 @@
    "visible": 0.0028,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "unit",
@@ -67,7 +71,8 @@
    "visible": 0.0055,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "sort",
@@ -75,7 +80,8 @@
    "visible": 0.0589,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "highlight",
@@ -83,7 +89,8 @@
    "visible": 0.043,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "hue",
@@ -91,7 +98,8 @@
    "visible": 0.135,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "dark",
@@ -99,7 +107,8 @@
    "visible": 0.9997,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "size",
@@ -107,10 +116,11 @@
     1080,
     1080
    ],
-   "visible": 0.2138,
+   "visible": 0.1364,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   }
  ],
  "random": [
@@ -233,7 +243,7 @@
     ]
    },
    "errors": 0,
-   "warns": 6,
+   "warns": 0,
    "codes": [],
    "error": ""
   },

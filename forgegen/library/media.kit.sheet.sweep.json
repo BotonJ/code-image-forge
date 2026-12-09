@@ -1,0 +1,199 @@
+{
+ "id": "media.kit.sheet",
+ "generator_sha": "d7c59c0bd760",
+ "date": "2026-12-03",
+ "samples": 10,
+ "n": 17,
+ "valid_rate": 1.0,
+ "min_visible": 0.002,
+ "passed": true,
+ "probes": [
+  {
+   "param": "progress",
+   "value": 0,
+   "visible": 0.0225,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "names",
+   "value": [
+    "play",
+    "pause"
+   ],
+   "visible": 0.2518,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "scale",
+   "value": 4,
+   "visible": 0.2554,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "gap",
+   "value": 48,
+   "visible": 0.2223,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "stroke",
+   "value": 1.5,
+   "visible": 0.0167,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "hue",
+   "value": 0,
+   "visible": 0.0967,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "dark",
+   "value": true,
+   "visible": 0.996,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  }
+ ],
+ "random": [
+  {
+   "params": {
+    "progress": 21,
+    "names": [
+     "play",
+     "pause"
+    ],
+    "scale": 4,
+    "gap": 32,
+    "hue": 94,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "progress": 10,
+    "scale": 4,
+    "gap": 16,
+    "stroke": 1.5
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "progress": 67,
+    "names": [
+     "play",
+     "pause"
+    ],
+    "gap": 32,
+    "hue": 295
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "stroke": 1.5,
+    "hue": 320,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "scale": 4,
+    "gap": 32,
+    "hue": 95
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "gap": 48,
+    "hue": 49,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "gap": 16,
+    "stroke": 1.5,
+    "hue": 250
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "stroke": 1.5,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "names": [
+     "next",
+     "play",
+     "pause",
+     "prev"
+    ],
+    "scale": 6,
+    "gap": 24
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "scale": 4,
+    "stroke": 3,
+    "hue": 235,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  }
+ ]
+}

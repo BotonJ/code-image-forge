@@ -1131,7 +1131,8 @@ def mark_background(els, W, H, fallback=(255, 255, 255)):
     bg = fallback
     for e in els:
         x0, y0, x1, y1 = e["bbox"]
-        if e["tag"] not in ("text", "g") and e["fill"] and (x1 - x0) * (y1 - y0) >= 0.90 * W * H \
+        #    只认 rect：点阵、等值线这类 path 的包围盒也盖满画布，但里面大半是空的，不是底色
+        if e["tag"] == "rect" and e["fill"] and (x1 - x0) * (y1 - y0) >= 0.90 * W * H \
                 and x0 <= 0.02 * W and y0 <= 0.02 * H and x1 >= 0.98 * W and y1 >= 0.98 * H:
             e["is_bg"], e["is_band"] = True, False
             bg = composite(e["fill"], bg, e["alpha"])
@@ -1643,8 +1644,10 @@ def run_rules(els, W, H, spec=None, source="browser", unseen=(), pixels=None, sv
         wide = max(texts, key=lambda e: (share(e), e["font"] or 0))
         info["largest_font"] = dict(key=big["key"], font=big["font"], share=round(share(big), 3))
         info["widest"] = dict(key=wide["key"], font=wide["font"], share=round(share(wide), 3))
-        rest = [f for f in fonts if f < (wide["font"] or 0)]
-        info["type_ratio"] = round(wide["font"] / rest[0], 2) if rest and rest[0] else None
+        #    倍数是「最大字号 ÷ 次级字号」。次级 = 比最大字号小两成以上的最大一档：最宽的文字可能就是副标题本身，
+        #    拿它自己那一档当分母，会报出「1.2 倍」这种没有意义的数
+        rest = [f for f in fonts if f < 0.8 * (big["font"] or 0)]
+        info["type_ratio"] = round(big["font"] / rest[0], 2) if rest and rest[0] else None
         info["dominant"] = "%s 宽度占画布 %.0f%%" % (wide["key"], 100 * share(wide))
         info["dominant_share"] = info["widest"]["share"]
     info["shape_count"] = len(shapes)

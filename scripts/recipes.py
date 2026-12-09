@@ -219,6 +219,42 @@ def text_width(text, size, weight=400, tracking=0.0):
     return sum(char_width(ch, weight) for ch in text) * size + tracking * max(0, len(text) - 1)
 
 
+class Frame(object):
+    """画幅令牌：由宽高推导出的单位、边距、字阶与间距档。条目只从这里取尺寸，不写裸数。
+    规则（docs/决策记录-2026-12-09-画幅令牌.md）：
+      1  u = 短边 ÷ 24；同比例的画幅缩放时所有量等比
+      2  字号 = 比例 × u，但不低于 floor（条目 spec 的 font_min）；标题的上下限不受 floor 约束
+      3  标题不取定值：由容器宽与最长一行反推（fit_size），落在 sz_title_min–sz_title_max
+      4  间距只用 SP 里的档；snap 到整像素（标题字号另1）
+    """
+
+    def __init__(self, W, H, floor=18):
+        self.W, self.H, self.u, self.floor = W, H, min(W, H) / 24.0, floor
+        self.pad = snap(self.px(1.44), 8)              # 内边距
+        self.margin = snap(self.px(1.92), 8)           # 图表类的大边距
+        self.SP = dict((k, snap(v * self.u, 4)) for k, v in                      # 间距档：栏间 / 段间 / 小 / 中 / 大 / 很大
+                       (("col", 0.96), ("blk", 1.12), ("sm", 1.28), ("md", 1.44), ("lg", 1.92), ("xl", 2.56)))
+        for k, r in RATIOS.items():
+            setattr(self, "sz_" + k, self.px(r, floor if r < 1 else None))
+
+    def px(self, k, floor=None):
+        """k 个单位是多少像素（取整）；给了 floor 就不低于它。"""
+        v = int(round(k * self.u))
+        return max(v, floor) if floor else v
+
+    def tokens(self):
+        return dict(vars(self))
+
+
+RATIOS = dict(title_max=4.0, title_min=1.92, sub=0.88, kicker=0.48, line=0.72, footer=0.60,
+              caption=0.44, meta=0.36, label=0.75, value=0.75, tick=0.53)     # 各角色的字号：单位的倍数
+
+
+def frame(W, H, floor=18):
+    """画帰令牌。floor 是这张图最小的字号（像素），应与 spec 的 font_min 一致。"""
+    return Frame(W, H, floor)
+
+
 def fit_size(lines, box_w, start, floor=12, step=1, weight=400, tracking=0.0):
     """由可用宽度反推字号：保证每一行都放得进 box_w。排版交给算术，不靠心算。"""
     size = start
@@ -227,20 +263,53 @@ def fit_size(lines, box_w, start, floor=12, step=1, weight=400, tracking=0.0):
     return size
 
 
-def wrap(text, box_w, size, weight=400, max_lines=None):
-    """按宽度折行：中日韩逐字断行，拉丁按词断行。超出行数时末行以"…"收尾。"""
+# 避头尾：这些不开头 / 不收尾。收尾标点挤在上一行行尾（宽出一个字，由栏宽之外的留白吃掉），
+# 开头标点跟着下一个字走——不让自动折行把标点单独甩到一行。
+NO_START = "，。、；：！？）》」』】…—～%,.;:!?)"
+NO_END = "（《「『【"
+
+
+def _wrap_raw(text, box_w, size, weight=400):
+    """贪心折行（遵守避头尾），不限行数。"""
     lines, cur, cur_w = [], "", 0.0
     for tk in re.findall(r"[A-Za-z0-9'’\-]+|\s+|.", text):
         w = text_width(tk, size, weight)
         if cur.strip() and cur_w + w > box_w:
+            if tk in NO_START and len(cur.strip()) > 1:
+                cur, cur_w = cur + tk, cur_w + w
+                continue
+            carry = cur[-1] if len(cur.strip()) > 1 and cur[-1] in NO_END else ""
+            if carry:
+                cur = cur[:-1]
             lines.append(cur.rstrip())
-            cur, cur_w = "", 0.0
+            cur, cur_w = carry, text_width(carry, size, weight) if carry else 0.0
             if tk.isspace():
                 continue
         cur += tk
         cur_w += w
     if cur.strip():
         lines.append(cur.rstrip())
+    return lines
+
+
+def _balanced(text, lines, size, weight):
+    """两行而末行太短（不到首行的三分之一，孤字是极端情形）：改成在正中间附近断，两行长短相当。
+    断不出两行、或者有一行只剩一个字，就保持原样。"""
+    if len(lines) != 2 or not text.strip() or len(lines[1]) * 3 > len(lines[0]) or len(lines[0]) <= 3:
+        return lines
+    acc, half, mid = 0.0, text_width(text, size, weight) / 2.0, len(text)
+    for i, ch in enumerate(text):
+        acc += text_width(ch, size, weight)
+        if acc >= half:
+            mid = i + 1
+            break
+    alt = _wrap_raw(text, text_width(text[:mid], size, weight) + 0.5, size, weight)
+    return alt if len(alt) == 2 and min(len(alt[0]), len(alt[1])) >= 2 else lines
+
+
+def wrap(text, box_w, size, weight=400, max_lines=None):
+    """按宽度折行：中日韩逐字断行，拉丁按词断行；遵守避头尾；两行时不留孤字。超出行数时末行以"…"收尾。"""
+    lines = _balanced(text, _wrap_raw(text, box_w, size, weight), size, weight)
     if max_lines and len(lines) > max_lines:
         lines = lines[:max_lines]
         lines[-1] = (lines[-1][:-1] + "…") if len(lines[-1]) > 1 else "…"
@@ -757,6 +826,13 @@ def _selftest():
     assert text_width("ab", 10) > text_width("a", 10) and fit_size(["中文中文"], 100, 40) == 25
     assert wrap("the quick brown fox jumps", 70, 10) == ["the quick", "brown fox", "jumps"]
     assert wrap("中文测试文本折行", 40, 10) == ["中文测试", "文本折行"]
+    assert wrap("中文测试，文本", 40, 10) == ["中文测试，", "文本"]          # 避头：逗号不开头
+    assert wrap("中文（测试）文", 30, 10) == ["中文", "（测试）文"]              # 避尾：括号跟着后面走
+    assert wrap("中文测试文本折", 50, 10) == ["中文测", "试文本"]              # 孤字：两行对半断
+    assert wrap("中文测试文本", 50, 10) == ["中文测试文本"]                    # 一行放得下就不动
+    f = frame(1200, 1600, floor=24)
+    assert (f.u, f.sz_sub, f.sz_kicker, f.sz_line, f.sz_footer, f.sz_title_max, f.pad) == (50.0, 44, 24, 36, 30, 200, 72)
+    assert frame(1600, 900).sz_sub < f.sz_sub and frame(1000, 1414, floor=24).sz_kicker == 24       # 随画幅缩，但不破下限
 
     assert 0 <= value_noise(3.7, 2.1) <= 1 and 0 <= gradient_noise(3.7, 2.1) <= 1 and 0 <= fbm(1.3, 4.2) <= 1
     per = (8, 8)

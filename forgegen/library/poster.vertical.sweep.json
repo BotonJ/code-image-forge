@@ -1,11 +1,11 @@
 {
  "id": "poster.vertical",
- "generator_sha": "c1624da9043e",
- "date": "2026-12-03",
+ "generator_sha": "8df9431603e6",
+ "date": "2026-12-09",
  "samples": 10,
  "n": 19,
  "valid_rate": 1.0,
- "min_visible": 0.002,
+ "min_visible": 0.001,
  "passed": true,
  "probes": [
   {
@@ -14,23 +14,26 @@
    "visible": 0.0498,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "hue",
    "value": 0,
-   "visible": 0.1091,
+   "visible": 0.1099,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "dark",
    "value": true,
-   "visible": 0.999,
+   "visible": 0.9988,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "size",
@@ -38,10 +41,11 @@
     1080,
     1440
    ],
-   "visible": 0.1903,
+   "visible": 0.1221,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": true
   },
   {
    "param": "kicker",
@@ -49,25 +53,28 @@
    "visible": 0.0043,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "title",
    "value": [
     "代码即画笔"
    ],
-   "visible": 0.1338,
+   "visible": 0.1337,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "subtitle",
    "value": "从零开始：写出你的第一个图形生成器",
-   "visible": 0.1091,
+   "visible": 0.1052,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "lines",
@@ -75,18 +82,20 @@
     "11.02 周日 10:00",
     "线上 · 免费参加"
    ],
-   "visible": 0.1317,
+   "visible": 0.1273,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "footer",
    "value": "报名请戳阅读原文",
-   "visible": 0.0037,
+   "visible": 0.0043,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   }
  ],
  "random": [

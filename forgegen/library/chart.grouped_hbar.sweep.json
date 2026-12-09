@@ -1,0 +1,313 @@
+{
+ "id": "chart.grouped_hbar",
+ "generator_sha": "687e009717c8",
+ "date": "2026-12-09",
+ "samples": 10,
+ "n": 18,
+ "valid_rate": 1.0,
+ "min_visible": 0.001,
+ "passed": true,
+ "probes": [
+  {
+   "param": "data",
+   "value": [
+    [
+     "一月",
+     [
+      31,
+      40
+     ]
+    ],
+    [
+     "二月",
+     [
+      22,
+      19
+     ]
+    ],
+    [
+     "三月",
+     [
+      17,
+      25
+     ]
+    ]
+   ],
+   "visible": 0.079,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "series",
+   "value": "本期",
+   "visible": 0.0021,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "title",
+   "value": "二月起每一家的客流都在回升",
+   "visible": 0.0269,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "subtitle",
+   "value": "四家门店客流对比",
+   "visible": 0.0058,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "unit",
+   "value": "人",
+   "visible": 0.0024,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "hue",
+   "value": 0,
+   "visible": 0.2071,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "dark",
+   "value": true,
+   "visible": 0.9994,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "size",
+   "value": [
+    1200,
+    900
+   ],
+   "visible": 0.1039,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  }
+ ],
+ "random": [
+  {
+   "params": {
+    "series": "上期",
+    "subtitle": "四家门店客流对比",
+    "hue": 0,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "series": "上期",
+    "size": [
+     1200,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "series": "上期",
+    "title": "二月起每一家的客流都在回升"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "hue": 274,
+    "dark": true,
+    "size": [
+     1200,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "series": "本期",
+    "title": "二月起每一家的客流都在回升",
+    "unit": "人",
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "一月",
+      [
+       31,
+       40
+      ]
+     ],
+     [
+      "二月",
+      [
+       22,
+       19
+      ]
+     ],
+     [
+      "三月",
+      [
+       17,
+       25
+      ]
+     ]
+    ],
+    "title": "二月起每一家的客流都在回升",
+    "subtitle": "四家门店客流对比",
+    "hue": 330,
+    "size": [
+     1200,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "series": "上期",
+    "title": "二月起每一家的客流都在回升",
+    "size": [
+     1200,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "title": "二月起每一家的客流都在回升"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "一月",
+      [
+       31,
+       40
+      ]
+     ],
+     [
+      "二月",
+      [
+       22,
+       19
+      ]
+     ],
+     [
+      "三月",
+      [
+       17,
+       25
+      ]
+     ]
+    ],
+    "unit": "人",
+    "size": [
+     1200,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "data": [
+     [
+      "门店 A",
+      [
+       120,
+       98
+      ]
+     ],
+     [
+      "门店 B",
+      [
+       86,
+       91
+      ]
+     ],
+     [
+      "门店 C",
+      [
+       64,
+       70
+      ]
+     ],
+     [
+      "门店 D",
+      [
+       45,
+       52
+      ]
+     ]
+    ],
+    "series": "本期",
+    "unit": "人",
+    "size": [
+     1200,
+     900
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  }
+ ]
+}

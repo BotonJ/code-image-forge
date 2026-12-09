@@ -1,11 +1,11 @@
 {
  "id": "texture.tile",
- "generator_sha": "6e87f343dc63",
- "date": "2026-12-03",
+ "generator_sha": "42a4e221e347",
+ "date": "2026-12-09",
  "samples": 10,
- "n": 16,
+ "n": 17,
  "valid_rate": 1.0,
- "min_visible": 0.002,
+ "min_visible": 0.001,
  "passed": true,
  "probes": [
   {
@@ -14,7 +14,8 @@
    "visible": 0.2979,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "style",
@@ -22,7 +23,8 @@
    "visible": 0.2328,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "S",
@@ -30,7 +32,8 @@
    "visible": 0.1281,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "period",
@@ -38,7 +41,8 @@
    "visible": 0.0977,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "hue",
@@ -46,7 +50,8 @@
    "visible": 0.1233,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "dark",
@@ -54,7 +59,17 @@
    "visible": 1.0,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "ink",
+   "value": 0.1,
+   "visible": 0.1209,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
   }
  ],
  "random": [
@@ -72,8 +87,9 @@
   },
   {
    "params": {
-    "style": "contour",
-    "hue": 132
+    "seed": 1784,
+    "period": 4,
+    "dark": true
    },
    "errors": 0,
    "warns": 0,
@@ -82,30 +98,9 @@
   },
   {
    "params": {
-    "seed": 1011,
-    "period": 6,
-    "hue": 343
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 5777,
-    "period": 2,
-    "hue": 132
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
+    "style": "lines",
     "S": 800,
-    "period": 5
+    "hue": 180
    },
    "errors": 0,
    "warns": 0,
@@ -114,8 +109,19 @@
   },
   {
    "params": {
-    "seed": 542,
+    "seed": 4094,
     "style": "truchet",
+    "dark": true,
+    "ink": 0.5
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 6798,
     "period": 5,
     "hue": 286,
     "dark": true
@@ -127,19 +133,9 @@
   },
   {
    "params": {
-    "S": 300,
-    "period": 5
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
     "style": "contour",
-    "hue": 193,
-    "dark": true
+    "S": 400,
+    "ink": 0.35
    },
    "errors": 0,
    "warns": 0,
@@ -148,23 +144,46 @@
   },
   {
    "params": {
-    "seed": 9437,
-    "period": 2,
-    "dark": true
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 7208,
-    "style": "lines",
-    "S": 800,
+    "S": 400,
     "period": 1,
-    "hue": 120,
+    "hue": 295
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 3287,
+    "S": 300,
+    "period": 5,
+    "hue": 94,
+    "dark": true,
+    "ink": 0.8
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 5571,
+    "style": "truchet",
+    "S": 300,
+    "hue": 83,
     "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "style": "lines",
+    "S": 800
    },
    "errors": 0,
    "warns": 0,

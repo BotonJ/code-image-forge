@@ -215,7 +215,7 @@ spec 是**目标状态**：什么叫做完。它和生成器一起写、一起�
 |---|---|
 | 随机与尺度 | `rng(seed, *path)` `pick(r, seq)` `snap(v, g=8)` `steps(base, n=5, ratio=2)` `lerp(a, b, t)` `clamp` `smooth` `ease_out` `polar(cx, cy, r, deg)` |
 | 颜色 | `hex_to_rgb` `rgb_to_hex` `hsl_to_rgb(h, s, l)` `rgb_to_hsl` `shift(rgb, dh, ds, dl)` `mix(a, b, t)` `rel_lum(rgb)` `contrast(a, b)` `ensure_contrast(fg, bg, min_ratio=4.5)` `palette(hue, scheme, dark=False)` |
-| 文字度量 | `char_width(ch, weight=400)` `text_width(text, size, weight=400, tracking=0)` `fit_size(lines, box_w, start, floor=12, …)` `wrap(text, box_w, size, weight=400, max_lines=None)` `font_stack(cjk=True)`；字体链常量 `CJK_SANS` `CJK_SERIF` `LATIN_SANS` `MONO` |
+| 文字度量 | `char_width(ch, weight=400)` `text_width(text, size, weight=400, tracking=0)` `fit_size(lines, box_w, start, floor=12, …)` `wrap(text, box_w, size, weight=400, max_lines=None)`（遵守避头尾；两行时不留孤字） `font_stack(cjk=True)`；字体链常量 `CJK_SANS` `CJK_SERIF` `LATIN_SANS` `MONO` |
 | 噪声与场 | `value_noise(x, y, seed=0, period=None)` `gradient_noise(…)` `fbm(x, y, octaves=4, persistence=0.5, lacunarity=2.0, seed=0, period=None, kind="value")` `field(cols, rows, fn)` `diamond_square(n=16, roughness=0.55, seed=0)` `contours(F, level=0.5, fx=None, fy=None)` `bayer(n=4)` |
 | 散布与图案 | `jitter_grid(…)` `poisson_disk(w, h, r_min, seed=0, k=30, margin=0.0)` `truchet(x0, y0, w, h, cell, seed=0, variant="arc")` `dot_field(…)` `lsystem(axiom, rules, n=4)` `turtle(s, step, angle, heading)` `circle_lattice(cx, cy, R, levels=4)` |
 | SVG 构件 | `doc(w, h, body, title=None, desc=None, defs="", style="", bg=None)` `group` `rect` `circle` `path` `line` `text`；路径片段 `circle_d` `arc_d` `line_d(pts, close=False)` `rect_d` `segs_path(segs)`；`num(v)` `xml_escape(s, attr=False)` `el(tag, body=None, **attrs)` |
@@ -238,7 +238,7 @@ spec 是**目标状态**：什么叫做完。它和生成器一起写、一起�
 | `forge table` `ascii` `view` `stats` `isolate` `sheet` `tiletest` `collide` | 观察手段，见 `SKILL.md` 与 `loop.md` | 0（`collide` 有 ✗、`tiletest` 有缝时 1） |
 | `forge log` `history` `status` `snapshot` | 轮次纪律，见 §6 | 0；`log` 既没 `--svg` 也没 `--no-check` 时 2 |
 | `forge library list\|show\|render` | 生成器库：读索引、看参数表、出图（§10） | 0；id 或参数写错 2 |
-| `forge library gate [id …]` `index --write` `check` | 入库门、重写索引、日常检查（§10） | `gate` 有条目没过 1，没有浏览器 2；`check` 有问题 1 |
+| `forge library gate [id …] [--dir 工作目录]` `index --write` `check` | 入库门、重写索引、日常检查（§10） | `gate` 有条目没过 1，没有浏览器或 `--dir` 里没有候选条目 2；`check` 有问题 1 |
 | `forge --selftest` | 回归自检 | 有失败 1 |
 
 退出码约定，附加技能可以据此分支：
@@ -447,7 +447,7 @@ forge history [--only errors,contrast_min]
 | `contrast_min` | 所有文字里最小的对比度 |
 | `over_art` | 报了「墨迹压在花纹上」的文字条数 |
 | `widest_share` | 最宽文字占画布宽的比例 |
-| `type_ratio` | 最宽文字的字号是次级字号的几倍 |
+| `type_ratio` | 最大字号是次级字号的几倍；次级指比最大字号小两成以上的最大一档 |
 | `shapes` `colors` `bytes` | 图元数、填充色数、SVG 文件的字节数 |
 | 钩子给的 | 钩子里 `METRICS = lambda issues, info: {...}` 返回的键值，自动成为一列 |
 
@@ -509,7 +509,7 @@ forge history [--only errors,contrast_min]
 **承诺的**（附加技能可以依赖）：§4.1 的子命令、参数与退出码约定；§2 的 spec 模式；§2.3 断言的语义与参数名；
 问题代码的前缀与级别含义（`E_` 必须修、`W_` 逐条判断、`I_` 只报数）；§4.2 JSON 里列出的键；§4.4 `measure` 输出里列出的键；
 §4.5 钩子协议（`CHECKS` / `PARAMS` / `METRICS`、函数签名、`ctx` 的成员）；§3 `recipes` 公开函数的名字与位置参数；
-§10.4 列出的库的接口。
+§10.5 列出的库的接口。
 
 **不承诺的**：`forgekit` 的其它函数；`info` 里侧写字段的具体内容；输出的中文措辞；工程默认值的具体数字
 （会随校准调整，调整时更新 `SKILL.md` 的表）；`--selftest` 的用例清单。
@@ -530,12 +530,15 @@ forge library list                                   # 读索引总表：动手�
 forge library show poster.vertical                   # 一个条目的参数表：每个参数改它会怎样
 forge library render icon.line -o out/lock.svg --set glyph=lock --png 4
 forge library gate [id …] [--samples 10] [--min-valid 0.9]   # 入库门；要浏览器；有条目没过返回 1
+forge library gate --dir out/candidate                        # 工作目录里的候选条目过门：不必先放进库
 forge library index --write                          # 过门之后重写 INDEX.md
 forge library check                                  # 日常检查，不用浏览器；--selftest 也跑它
 ```
 
-命中了：填参数 → 出图 → 照常进闭环（spec 用条目配套的那份，拷到工作目录再改）。
-没命中：照 §10.2 新写一个，过门之后再进索引。
+命中了：填参数 → 出图 → 照常进闭环（spec 用条目配套的那份，拷到工作目录再改——**画幅改了，`must_work_at`、`font_min` 要跟着改**）。
+没命中：照 §10.2 在工作目录里新写一个候选条目（`.py` 加 spec 放在同一个目录），
+`forge library gate --dir <那个目录>` 过门；过了门由人把两个文件挪进 `forgegen/library/`，跑 `index --write`。
+候选条目里 `spec=` 写同目录的文件名即可。它引用库里的东西照常 `from forgegen.library import …`。
 
 ### 10.2 写一个条目
 
@@ -549,7 +552,7 @@ import recipes as R
      notes="给模型的提醒：擅长什么、什么时候不该用",
      params=dict(
          seed=Param("种子：选骨架、画面与密度", 7, lo=1, hi=9999),                     # 范围：调用时校验，扫参时随机采
-         scheme=Param("配色关系", "split", choices=["analog", "complement", "split", "mono"]),   # 候选值：同上
+         hue=Param("色相 0–360：全部角色色由它生成", 226, lo=0, hi=359),          # 候选值或范围：同上
          title=Param("标题：每行一项", ["短程序", "长画面"], content=True, alts=[["代码即画笔"]]),    # 内容参数：给了 alts 才扫得动
      ))
 def build(c):                        # c 是全部参数的取值；返回完整 SVG 文本；一切随机来自 c["seed"]
@@ -562,9 +565,34 @@ def build(c):                        # c 是全部参数的取值；返回完整
 - 参数是语义性的（种子、色相、留白、内容），不是坐标。`desc` 写「改它会怎样」——那是模型填参时唯一看得到的话。
 - `fn(c)` 不读全局状态、不读时钟、不依赖导入顺序；随机流与行尾都固定。
 - 配套 `spec` 与本文件同目录；断言先用必然失败的值证伪一遍（`SKILL.md` §5）。
+- 尺寸不写裸数：从画幅令牌取（§10.3）。只有比例（行距 1.6、标题占宽 0.86）和零散的小量（圆角、描边宽）可以直接写。
 - 包名是 `forgegen` 而不是 `forge`：生成器都把 `scripts/` 插在搜索路径最前面，`import forge` 会撞上 `forge.py`。
 
-### 10.3 入库门
+### 10.3 尺寸从画幅令牌来
+
+同一个生成器要能出 1200×1600 和 1080×1440：字号、间距若写死，小一档画幅文字块就放不下。所以条目里的尺寸由画幅推导，
+`recipes.frame(W, H, floor)` 给出全部令牌（规则与依据见 `docs/决策记录-2026-12-09-画幅令牌.md`）：
+
+| 规则 | 内容 |
+|---|---|
+| 单位 | `u = 短边 ÷ 24`。同比例的画幅缩放，所有量等比 |
+| 字号 | `sz_<角色> = 比例 × u`，不低于 `floor`。比例：副标题 0.88、小标 0.48、信息行 0.72、页脚 0.60、图表标签 0.75、刻度 0.53、说明 0.44、辅助 0.36 |
+| 标题 | 不取定值：`fit_size` 由容器宽与最长一行反推，落在 `sz_title_min`（1.92u）到 `sz_title_max`（4u）之间 |
+| 边距 | `pad` 1.44u（海报、封面）；`margin` 1.92u（图表） |
+| 间距 | 只用 `SP` 六档：`col` 0.96 / `blk` 1.12 / `sm` 1.28 / `md` 1.44 / `lg` 1.92 / `xl` 2.56 个单位 |
+| 页脚 | 与信息行至少差两样：字号小一档、用次级色；页脚带 = 页脚字号 × 2.3，文字块不得进入 |
+| 其它 | 不在字阶里的尺寸用 `T["px"](k)`（k 个单位），或者条目自己的一张比例表（如 `infographic.GAPS`） |
+
+`floor` 是这张图最小的字号，取条目 spec 的 `font_min`：海报 24（近距离看、字号本来就大），封面与图表 18（屏幕上看，参照幻灯片正文的下限）。
+**它是推导出来的，不是给模型填的参数**：模型只选 `size`，其余跟着变。`size` 的候选值比例不同才有意义——等比的两个画幅在门里不比。
+
+折行用 `wrap()`，两条规矩：
+
+- **避头尾**：`，。、；：！？）` 等不开头（挤在上一行行尾），`（「` 等不收尾。
+- **均衡**：折成两行而末行不到首行的三分之一（孤字是极端情形）时，改在正中间附近断，两行长短相当。
+  断在冒号、逗号这类地方是碰巧，不是保证；要精确控制断点，把两行拆成两个参数。不要对 SVG 字符串做事后替换。
+
+### 10.4 入库门
 
 四关都过才进索引，数字由工具量：
 
@@ -572,20 +600,22 @@ def build(c):                        # c 是全部参数的取值；返回完整
 |---|---|---|
 | 确定性 | 两个独立进程、默认参数，SVG 字节相同 | 读了全局状态，或依赖了哈希随机化 |
 | spec | 断言写得都能查；默认参数下硬错误为 0 | spec 或默认值有问题 |
-| 语义参数 | 可扫参数 ≥ 2；每个单独改动后，渲染结果都有看得见的变化（差异像素 ≥ 0.2%） | 这是手摆坐标的成品，不是生成器 |
+| 语义参数 | 可扫参数 ≥ 2；每个单独改动后，渲染结果都有看得见的变化（差异像素 ≥ 0.1%）。等比的 `size` 候选值不比也不计 | 这是手摆坐标的成品，不是生成器 |
 | 扫参 | 每个可扫参数各一个样本，加 10 个随机组合，逐个 `check`；零错误的比例 ≥ 90% | 参数空间里有大片不合法的区域 |
 
 扫参结果 `<id>.sweep.json` 是参数空间地图：哪些取值合法、不合法的样本改过哪些参数、常见错误是什么。
 它记着生成器源文件的指纹——**生成器改了，地图作废**，`forge library check` 会报过期。
 样张在 `sheets/<id>.png`（不合法的画红框），默认那张的缩略图在 `thumbs/<id>.png`。
 
-90% 与 0.2% 是启动先验，没有校准样本。合法率只量「不出错」，量不了「好不好看」。
+90% 与 0.1% 是启动先验，没有校准样本。0.1% 的来由：死参数量出来是 0，而 16:9 画布上换一行小字约 0.15%。合法率只量「不出错」，量不了「好不好看」。
 
-入库先留人工关口：执行者在工作目录里产出候选条目，由人跑 `gate` 与 `index --write`。
+入库先留人工关口：执行者在工作目录里产出候选条目并跑 `gate --dir`，缩略图、样张、扫参结果都落在那个目录；
+过了门由人把文件挪进 `forgegen/library/`，跑 `index --write`。
 
-### 10.4 承诺的
+### 10.5 承诺的
 
 `gen(id, makes, medium, spec, params, notes)` 与 `Param(desc, default, choices, lo, hi, step, alts, content)` 的参数名；
 `svg(id, **参数)` 返回 SVG 文本、`render(id, out, png=None, **参数)` 返回 `(SVG 路径, PNG 路径或 None)`（`png` 是倍数，这个名字是保留的，条目参数不能叫它）；
-参数名或取值写错抛 `ValueError`；`INDEX.md` 由工具生成、总表在前。
+参数名或取值写错抛 `ValueError`；`INDEX.md` 由工具生成、总表在前；
+`recipes.frame(W, H, floor=18)` 及它的 `u` `pad` `margin` `SP` `px(k)` `sz_<角色>` `tokens()`，`wrap()` 的避头尾。
 不承诺 `gate.py` 的内部函数。

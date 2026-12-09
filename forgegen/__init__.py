@@ -34,7 +34,8 @@ if os.path.isfile(os.path.join(SCRIPTS, "recipes.py")) and SCRIPTS not in sys.pa
     sys.path.insert(0, SCRIPTS)                           # 没安装时直接用技能目录里的积木；安装了也是同一份文件
 import recipes as R  # noqa: E402
 
-MIN_VISIBLE = 0.002       # 「看得见的变化」：差异像素占画布的比例下限（描述文字变了字节就会变，所以按像素比）
+MIN_VISIBLE = 0.001       # 「看得见的变化」：差异像素占画布的比例下限（描述文字变了字节就会变，所以按像素比）。
+                          # 死参数是 0；16:9 画布上一行小字换了内容约 0.15%，所以不能定在 0.2%。仍是先验，没有校准样本
 MIN_VALID = 0.9           # 扫参合法率的下限。启动先验，没有校准样本
 
 

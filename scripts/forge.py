@@ -255,10 +255,10 @@ def print_info(info):
     if info.get("widest"):
         w, b = info["widest"], info.get("largest_font") or {}
         ratio = info.get("type_ratio")
-        s = "最宽文字 %s（占画布 %.0f%%，字号 %s%s）" % (w["key"], 100 * w["share"], R.num(w["font"]),
-                                                  "，是次级字号的 %.1f 倍" % ratio if ratio else "")
-        if b and b.get("key") != w["key"]:
-            s += "；最大字号 %s（%spx，占画布 %.0f%%）" % (b["key"], R.num(b["font"]), 100 * b["share"])
+        s = "最宽文字 %s（占画布 %.0f%%，字号 %s）" % (w["key"], 100 * w["share"], R.num(w["font"]))
+        if b:
+            s += "；最大字号 %s（%spx，占画布 %.0f%%%s）" % (b["key"], R.num(b["font"]), 100 * b["share"],
+                                                        "，是次级字号的 %.1f 倍" % ratio if ratio else "")
         parts.append(s)
     if info.get("fonts"):
         parts.append("字号阶梯 " + "/".join(R.num(f) for f in info["fonts"]))
@@ -1344,6 +1344,7 @@ def main(argv=None):
     x.add_argument("ids", nargs="*", help="查哪些生成器（默认全部）")
     x.add_argument("--samples", type=int, default=10, help="随机组合的扫参样本数（默认 10；另加每个可扫参数各一个）")
     x.add_argument("--min-valid", type=float, default=0.9, help="合法率下限（默认 0.9，启动先验）")
+    x.add_argument("--dir", help="查工作目录里的候选条目（目录下含 @gen( 的 .py）；过了门再把文件挪进 forgegen/library/，扫参结果与缩略图也一起挪")
     x.set_defaults(fn=cmd_library)
     x = ls.add_parser("index", help="索引正文：不给 --write 只打印")
     x.add_argument("--write", action="store_true", help="写进 forgegen/library/INDEX.md（gate 之后跑）")

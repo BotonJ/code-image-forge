@@ -27,10 +27,15 @@ import forgegen as G
 
 
 def fresh_svg(e, kw):
-    """在新进程里出一张图：模块级缓存、哈希随机化都影响不到它。生成器出错时抛 RuntimeError。"""
-    code = ("import json,sys;sys.path.insert(0,sys.argv[1]);import forgegen as G;"
+    """在新进程里出一张图：模块级缓存、哈希随机化都影响不到它。生成器出错时抛 RuntimeError。
+    候选条目（不在库目录里的）在新进程里按文件路径再登记一次。"""
+    load = ""
+    if not e.fn.__code__.co_filename.startswith(G.LIBRARY + os.sep):
+        load = "import importlib.util as U;s=U.spec_from_file_location('cand',sys.argv[4]);m=U.module_from_spec(s);s.loader.exec_module(m);"
+    code = ("import json,sys;sys.path.insert(0,sys.argv[1]);import forgegen as G;" + load +
             "sys.stdout.buffer.write(G.svg(sys.argv[2],**json.loads(sys.argv[3])).encode('utf-8'))")
-    p = subprocess.run([sys.executable, "-c", code, G.ROOT, e.id, json.dumps(kw, ensure_ascii=False)], capture_output=True)
+    p = subprocess.run([sys.executable, "-c", code, G.ROOT, e.id, json.dumps(kw, ensure_ascii=False), e.fn.__code__.co_filename],
+                       capture_output=True)
     if p.returncode:
         raise RuntimeError(p.stderr.decode("utf-8", "replace").strip().splitlines()[-1])
     return p.stdout.decode("utf-8")
@@ -99,8 +104,44 @@ def _sheet(K, items, cols=6, cell=200, gap=8):
     return sheet
 
 
+def load_candidates(d):
+    """把一个目录里的候选条目登记进来：目录下每个含 @gen( 的 .py（不含子目录）。登记过的 id 跳过。
+    候选条目不用放进库目录就能过门——过了门，人再把文件挪进 forgegen/library/。"""
+    import importlib.util as U
+    out = []
+    for f in sorted(os.listdir(d)):
+        p = os.path.join(d, f)
+        if not f.endswith(".py") or not os.path.isfile(p) or "@gen(" not in open(p, encoding="utf-8").read():
+            continue
+        before = set(_ids())
+        s = U.spec_from_file_location("forgegen_candidate_" + f[:-3], p)
+        m = U.module_from_spec(s)
+        try:
+            s.loader.exec_module(m)
+        except ValueError as ex:
+            if "登记了两次" not in str(ex):
+                raise
+            print("跳过 %s：这个 id 已经在库里了（要改库里的条目就直接改 forgegen/library/ 里的文件）" % f)
+            continue
+        out += [G.get(i) for i in sorted(set(_ids()) - before)]
+    return out
+
+
+def _ids():
+    return [e.id for e in G.entries()]
+
+
+def _same_ratio(p, v):
+    """size 参数的候选值与默认值等比：图只是整体缩放，缩到同一大小后看不出区别，不该按「看不见」算。"""
+    d = p.default
+    try:
+        return p.name == "size" and isinstance(v, (list, tuple)) and isinstance(d, (list, tuple))             and abs(v[0] / float(v[1]) - d[0] / float(d[1])) < 1e-6
+    except (TypeError, IndexError, ZeroDivisionError):
+        return False
+
+
 def gate(e, F, K, samples=10, min_valid=G.MIN_VALID):
-    """对一个条目跑四关，写扫参结果与缩略图。返回 True 表示通过。"""
+    """对一个条目跑四关，写扫参结果与缩略图（缩略图与样张写在条目所在目录下的 thumbs/、sheets/）。返回 True 表示通过。"""
     say = print
     bad, d = [], tempfile.mkdtemp(prefix="forge-gate-")
     try:
@@ -142,16 +183,19 @@ def gate(e, F, K, samples=10, min_valid=G.MIN_VALID):
             s, why = _try(e, kw)
             rec, bmp = measure(F, K, s, e.spec, d, "probe-" + p.name) if s and has_spec else (dead, None)
             vis = visible(bmp0, bmp) if bmp0 is not None and bmp is not None else None
-            probes.append(dict(param=p.name, value=kw[p.name], visible=vis, errors=rec["errors"], codes=rec["codes"], error=why))
+            probes.append(dict(param=p.name, value=kw[p.name], visible=vis, errors=rec["errors"], codes=rec["codes"], error=why,
+                               skipped=_same_ratio(p, kw[p.name])))      # 等比画幅：不比，也不算「看不见」
             if bmp:
                 items.append((bmp, rec["errors"] > 0))
         sw = e.sweepable
         seen = [q for q in probes if q["visible"] is not None and q["visible"] >= G.MIN_VISIBLE]
-        blind = [q["param"] for q in probes if q["visible"] is None or q["visible"] < G.MIN_VISIBLE]
-        ok = len(sw) >= 2 and not blind
-        say("  %s 语义参数   %s" % ("✓" if ok else "✗", "可扫 %d 个，每个单独改动都看得见（最小变化 %.1f%%）" % (
-            len(sw), 100 * min(q["visible"] for q in seen)) if ok else
-            "可扫 %d 个%s" % (len(sw), ("；改了看不见变化的：%s" % "、".join(blind)) if blind else "（至少要两个）")))
+        blind = [q["param"] for q in probes if not q["skipped"] and (q["visible"] is None or q["visible"] < G.MIN_VISIBLE)]
+        skip = [q["param"] for q in probes if q["skipped"]]
+        ok = len(sw) >= 2 and not blind and len(seen) >= 2
+        say("  %s 语义参数   %s" % ("✓" if ok else "✗", "可扫 %d 个，每个单独改动都看得见（最小变化 %.1f%%）%s" % (
+            len(sw), 100 * min(q["visible"] for q in seen), "；等比画幅不比：%s" % "、".join(skip) if skip else "") if ok else
+            "可扫 %d 个%s" % (len(sw), ("；改了看不见变化的：%s" % "、".join(blind)) if blind else
+                           ("；等比画幅不比：%s" % "、".join(skip) if skip else "（至少要两个）"))))
         if not ok:
             bad.append("语义参数")
 
@@ -194,13 +238,13 @@ def gate(e, F, K, samples=10, min_valid=G.MIN_VALID):
             bad.append("扫参")
 
         # ---- 落盘：参数空间地图、缩略图、样张
-        os.makedirs(os.path.join(G.LIBRARY, "thumbs"), exist_ok=True)
-        os.makedirs(os.path.join(G.LIBRARY, "sheets"), exist_ok=True)
+        os.makedirs(os.path.join(e.dir, "thumbs"), exist_ok=True)
+        os.makedirs(os.path.join(e.dir, "sheets"), exist_ok=True)
         if bmp0:
             k = min(1.0, 480.0 / bmp0.w)
-            bmp0.resize(int(bmp0.w * k), int(bmp0.h * k)).save(os.path.join(G.LIBRARY, "thumbs", e.id + ".png"))
+            bmp0.resize(int(bmp0.w * k), int(bmp0.h * k)).save(os.path.join(e.dir, "thumbs", e.id + ".png"))
         if items:
-            _sheet(K, items).save(os.path.join(G.LIBRARY, "sheets", e.id + ".png"))
+            _sheet(K, items).save(os.path.join(e.dir, "sheets", e.id + ".png"))
         with open(os.path.join(e.dir, e.id + ".sweep.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(dict(id=e.id, generator_sha=e.sha(), date=datetime.date.today().isoformat(), samples=samples, n=len(allr),
                            valid_rate=round(rate, 4), min_visible=G.MIN_VISIBLE, passed=not bad, probes=probes, random=rand),

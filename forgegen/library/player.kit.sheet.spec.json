@@ -1,0 +1,28 @@
+{
+  "asset": "media.kit.sheet",
+  "use": {
+    "medium": "整套播放器素材总览（四个图标 + 进度环 + 名称）"
+  },
+  "canvas": {"w": 528, "h": 228},
+  "rules": {
+    "margin": 0.02,
+    "min_font": 12,
+    "max_elements": 60,
+    "max_colors": 7
+  },
+  "assert": [
+    {"type": "count", "a": ".icon", "min": 1, "max": 8, "why": "图标都在总览里"},
+    {"type": "inside", "a": ".icon", "b": "safe", "why": "图标落在自己的格子里"},
+    {"type": "inside", "a": "text", "b": "safe", "why": "标题、名称、百分比都完整落在画幅内"},
+    {"type": "font_min", "a": "text", "min": 12, "why": "名称不小于最小字号"},
+    {"type": "count", "a": ".track", "n": 1, "why": "总览里有一个进度环轨道"},
+    {"type": "count", "a": ".progress", "n": 1, "why": "总览里有一段进度弧"},
+    {"type": "stroke_in", "a": "path", "values": [4.5, 6, 8, 9, 12, 18], "why": "图标线宽 × 倍率与环线宽取自同一组值"}
+  ],
+  "forbid": [
+    "图标与它下面的名称对不上",
+    "进度环与四个图标不像同一套色板",
+    "名称压在色块或环上"
+  ],
+  "budget": {"rounds": 2}
+}

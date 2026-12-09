@@ -1,0 +1,89 @@
+{
+  "asset": "infographic",
+  "use": {
+    "sizes": [
+      [
+        1600,
+        900
+      ],
+      [
+        1200,
+        900
+      ]
+    ],
+    "must_work_at": [
+      [
+        800,
+        450
+      ]
+    ],
+    "medium": "横版信息图（文章配图 / 幻灯片）"
+  },
+  "rules": {
+    "margin": 0.04,
+    "min_font": 18
+  },
+  "assert": [
+    {
+      "type": "inside",
+      "a": "text",
+      "b": "safe",
+      "why": "所有文字都在安全区内"
+    },
+    {
+      "type": "pair_gap",
+      "a": ".s1",
+      "b": ".s0",
+      "min": 2,
+      "why": "同组两根条之间留出间隙"
+    },
+    {
+      "type": "order",
+      "a": "g:g-legend",
+      "b": ".bar",
+      "dir": "above",
+      "why": "图例在条形图上方"
+    },
+    {
+      "type": "inside",
+      "a": ".bar",
+      "b": "safe",
+      "why": "条形不贴安全区边"
+    },
+    {
+      "type": "outside",
+      "a": ".lab",
+      "b": ".bar",
+      "why": "类目标签不与条形相交"
+    },
+    {
+      "type": "font_min",
+      "a": ".tick",
+      "min": 18,
+      "why": "刻度文字在缩略图下也读得出"
+    },
+    {
+      "type": "order",
+      "a": "#t-title",
+      "b": ".bar",
+      "dir": "above",
+      "why": "标题在图上方"
+    },
+    {
+      "type": "order",
+      "a": "#t-source",
+      "b": ".bar",
+      "dir": "below",
+      "why": "来源行在图下方"
+    }
+  ],
+  "forbid": [
+    "标题只是主题名而不是结论",
+    "条形长度与数值不成比例、坐标轴不从 0 起（条形图）",
+    "没有出处、或把示意数据写成测量值",
+    "只靠颜色区分含义"
+  ],
+  "budget": {
+    "rounds": 3
+  }
+}

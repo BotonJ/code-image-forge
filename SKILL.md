@@ -116,7 +116,8 @@ forge init --asset poster         # 可选：从样板起步，复制 gen.py + s
 
 **先查库：** `forge library list`。有对得上的生成器，就 `forge library show <id>` 看参数、`forge library render <id> -o out/a.svg --set 参数=值` 出图，
 然后从 §7 的闭环接着走——不必再写程序。没有对得上的，才照下面自己写；写法照 `forgegen/library/*.py`，
-写完过 `forge library gate` 再入库（`references/interface.md` §10）。
+写完在工作目录里过 `forge library gate --dir <目录>` 再入库（`references/interface.md` §10）；
+条目里的尺寸从画幅令牌取（`R.frame`），不写裸数。
 
 用积木先接上技能目录（`forge init` 复制出来的 `gen.py` 用的是同一招，只是换成 `import forgegen`）：
 

@@ -1,0 +1,161 @@
+{
+ "id": "media.ring",
+ "generator_sha": "d7c59c0bd760",
+ "date": "2026-12-03",
+ "samples": 10,
+ "n": 15,
+ "valid_rate": 1.0,
+ "min_visible": 0.002,
+ "passed": true,
+ "probes": [
+  {
+   "param": "progress",
+   "value": 0,
+   "visible": 0.1785,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "size",
+   "value": 96,
+   "visible": 0.0841,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "weight",
+   "value": 6,
+   "visible": 0.1127,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "hue",
+   "value": 0,
+   "visible": 0.1699,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "param": "dark",
+   "value": true,
+   "visible": 1.0,
+   "errors": 0,
+   "codes": [],
+   "error": ""
+  }
+ ],
+ "random": [
+  {
+   "params": {
+    "progress": 88,
+    "size": 96,
+    "weight": 6,
+    "hue": 99,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "progress": 16,
+    "weight": 10
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "size": 96,
+    "weight": 10
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "size": 160,
+    "weight": 10,
+    "hue": 201
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "weight": 6
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "progress": 57,
+    "size": 160,
+    "weight": 10,
+    "hue": 73,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "progress": 81,
+    "weight": 6,
+    "hue": 255
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "hue": 55,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "progress": 38,
+    "size": 160,
+    "dark": true
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  }
+ ]
+}
