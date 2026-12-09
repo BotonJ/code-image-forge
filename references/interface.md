@@ -231,9 +231,10 @@ spec 是**目标状态**：什么叫做完。它和生成器一起写、一起�
 |---|---|---|
 | `forge doctor [--probe]` | 环境与观察路径 | 0 |
 | `forge init --asset poster\|icon\|texture\|infographic [--dir D]` | 复制样板生成器与 spec | 0 |
-| `forge render SVG [-o PNG] [-s 倍数]` | SVG → PNG；`-s 2` 出 @2x，画布与内容一起放大 | 0；渲染失败 2 |
+| `forge render SVG [-o PNG] [-s 倍数]` | SVG → PNG；`-s 2` 出 @2x，画布与内容一起放大；不给 `-o` 时放大图叫 `<名字>@2x.png`，不覆盖 1× 图 | 0；渲染失败 2 |
 | `forge measure SVG [-o JSON]` | 浏览器回传每个元素的实测包围盒 | 0；没有浏览器 2 |
 | `forge check SVG [--spec S] [--extra 钩子] [--static] [--json 文件] [--brief]` | 硬规则 + 断言 | 有 error 1；否则 0；输入有误 2 |
+| `forge prove SVG [--spec S] [--only N]` | 证伪：每条断言逐条改坏各跑一次 check，都要看到 ✗ | 都报了 0；有没报的 1；输入有误 2 |
 | `forge brief SVG [--spec S] [--extra 钩子] [--static]` | 给评审者的事实简报 | 0 |
 | `forge table` `ascii` `view` `stats` `isolate` `sheet` `tiletest` `collide` | 观察手段，见 `SKILL.md` 与 `loop.md` | 0（`collide` 有 ✗、`tiletest` 有缝时 1） |
 | `forge log` `history` `status` `snapshot` | 轮次纪律，见 §6 | 0；`log` 既没 `--svg` 也没 `--no-check` 时 2 |
@@ -529,13 +530,17 @@ forge history [--only errors,contrast_min]
 forge library list                                   # 读索引总表：动手前先查这里
 forge library show poster.vertical                   # 一个条目的参数表：每个参数改它会怎样
 forge library render icon.line -o out/lock.svg --set glyph=lock --png 4
-forge library gate [id …] [--samples 10] [--min-valid 0.9]   # 入库门；要浏览器；有条目没过返回 1
+forge library render cover.wide -o out/cover.svg --params cover.params.json   # 参数走文件：带引号、空格、数组的值最稳
+forge library gate [id …] [--samples 10] [--min-valid 0.9] [--min-variety 8]   # 入库门；要浏览器；有条目没过返回 1
 forge library gate --dir out/candidate                        # 工作目录里的候选条目过门：不必先放进库
 forge library index --write                          # 过门之后重写 INDEX.md
 forge library check                                  # 日常检查，不用浏览器；--selftest 也跑它
 ```
 
-命中了：填参数 → 出图 → 照常进闭环（spec 用条目配套的那份，拷到工作目录再改——**画幅改了，`must_work_at`、`font_min` 要跟着改**）。
+命中了：填参数 → 出图 → 照常进闭环（spec 用条目配套的那份，拷到工作目录再改——**画幅、版式改了，`must_work_at`、`font_min`、断言里的选择器都要跟着核对**：例如海报 spec 的「文字不压 `g:g-art`」在 `full` 版式下没有对象可查，表头会报 `I_ASSERT_ABSENT`）。
+
+`--set` 的值在命令行里要带引号。PowerShell 5.1 会把内层引号吃掉、把数组拆成字符串，报出来的是「文字块放不下」，指错了方向。**在 PowerShell 下一律用 `--params 文件`**；文件用 UTF-8（带 BOM 也认）。
+**多张图分目录**：`forge init` 在同一目录跑第二次会覆盖上一次的 `gen.py`、`spec.json`；`forge log` 的记录按目录存，两张图在同一目录记同一轮会互相覆盖。每张图（或每类素材）一个目录。
 没命中：照 §10.2 在工作目录里新写一个候选条目（`.py` 加 spec 放在同一个目录），
 `forge library gate --dir <那个目录>` 过门；过了门由人把两个文件挪进 `forgegen/library/`，跑 `index --write`。
 候选条目里 `spec=` 写同目录的文件名即可。它引用库里的东西照常 `from forgegen.library import …`。
@@ -566,6 +571,9 @@ def build(c):                        # c 是全部参数的取值；返回完整
 - `fn(c)` 不读全局状态、不读时钟、不依赖导入顺序；随机流与行尾都固定。
 - 配套 `spec` 与本文件同目录；断言先用必然失败的值证伪一遍（`SKILL.md` §5）。
 - 尺寸不写裸数：从画幅令牌取（§10.3）。只有比例（行距 1.6、标题占宽 0.86）和零散的小量（圆角、描边宽）可以直接写。
+- **结构上的选择各成参数**（版式、画面），不要塞进一个种子让模型没法指定；种子只管同一结构内的起伏与密度。
+- **装饰类条目**（海报、封面、纹样这类靠版式与画面出变化的）登记时写 `varied=True`：入库门会查它的表达范围。
+  图表、图标的变化来自数据与内容，不标。
 - 包名是 `forgegen` 而不是 `forge`：生成器都把 `scripts/` 插在搜索路径最前面，`import forge` 会撞上 `forge.py`。
 
 ### 10.3 尺寸从画幅令牌来
@@ -581,10 +589,13 @@ def build(c):                        # c 是全部参数的取值；返回完整
 | 边距 | `pad` 1.44u（海报、封面）；`margin` 1.92u（图表） |
 | 间距 | 只用 `SP` 六档：`col` 0.96 / `blk` 1.12 / `sm` 1.28 / `md` 1.44 / `lg` 1.92 / `xl` 2.56 个单位 |
 | 页脚 | 与信息行至少差两样：字号小一档、用次级色；页脚带 = 页脚字号 × 2.3，文字块不得进入 |
+| 面板 | 外侧留白四边相等（`panel_out`）；内距上 0.8u、左右 `SP.col` |
+| 小标 | 默认 0.48u；条目另有 `kicker_px` 可直接指定（图会被缩小时用） |
 | 其它 | 不在字阶里的尺寸用 `T["px"](k)`（k 个单位），或者条目自己的一张比例表（如 `infographic.GAPS`） |
 
 `floor` 是这张图最小的字号，取条目 spec 的 `font_min`：海报 24（近距离看、字号本来就大），封面与图表 18（屏幕上看，参照幻灯片正文的下限）。
-**它是推导出来的，不是给模型填的参数**：模型只选 `size`，其余跟着变。`size` 的候选值比例不同才有意义——等比的两个画幅在门里不比。
+**它是推导出来的，不是给模型填的参数**：模型只选 `size`，其余跟着变；只有小标留了 `kicker_px` 这个口子。
+令牌跟着画幅缩，**小画幅要当心**：把 1200×900 上的间距倍数搬到 240×280，会静默地挤塌。小于 600 的画幅先看一眼 `tokens()` 的实际值。`size` 的候选值比例不同才有意义——等比的两个画幅在门里不比。
 
 折行用 `wrap()`，两条规矩：
 
@@ -592,9 +603,14 @@ def build(c):                        # c 是全部参数的取值；返回完整
 - **均衡**：折成两行而末行不到首行的三分之一（孤字是极端情形）时，改在正中间附近断，两行长短相当。
   断在冒号、逗号这类地方是碰巧，不是保证；要精确控制断点，把两行拆成两个参数。不要对 SVG 字符串做事后替换。
 
+**画面取自登记表** `forgegen/library/arts.py`：`@art(名字, 一句话)` 登记 `fn(x, y, w, h, T, seed)`，返回画在框里的 SVG 片段；
+颜色只从令牌 `T` 取，线宽按 `T["u"]` 取，一切随机来自 `seed`。条目用 `art=Param(…, choices=A.names())`，
+`A.get(c["art"])(…)` 调用。登记过的画面自动出现在所有用登记表的条目里；已有八种：`contour` `truchet` `dots` `scatter` `plant`
+`terrain` `weave` `dither`。
+
 ### 10.4 入库门
 
-四关都过才进索引，数字由工具量：
+四关都过才进索引，装饰类条目再加第五关；数字由工具量：
 
 | 关 | 查什么 | 不过，多半是 |
 |---|---|---|
@@ -602,12 +618,15 @@ def build(c):                        # c 是全部参数的取值；返回完整
 | spec | 断言写得都能查；默认参数下硬错误为 0 | spec 或默认值有问题 |
 | 语义参数 | 可扫参数 ≥ 2；每个单独改动后，渲染结果都有看得见的变化（差异像素 ≥ 0.1%）。等比的 `size` 候选值不比也不计 | 这是手摆坐标的成品，不是生成器 |
 | 扫参 | 每个可扫参数各一个样本，加 10 个随机组合，逐个 `check`；零错误的比例 ≥ 90% | 参数空间里有大片不合法的区域 |
+| 表达范围 | （装饰类）内容与画幅不动，只在风格与结构参数上随机出 24 张，按版面相关系数聚类，**版面上分得出的类数 ≥ 8** | 骨架是写死的几个分支，随机出图是同一张换了花纹 |
 
 扫参结果 `<id>.sweep.json` 是参数空间地图：哪些取值合法、不合法的样本改过哪些参数、常见错误是什么。
 它记着生成器源文件的指纹——**生成器改了，地图作废**，`forge library check` 会报过期。
-样张在 `sheets/<id>.png`（不合法的画红框），默认那张的缩略图在 `thumbs/<id>.png`。
+样张在 `sheets/<id>.png`（不合法的画红框），默认那张的缩略图在 `thumbs/<id>.png`；扫参结果里的 `variety` 是表达范围的类数。
 
-90% 与 0.1% 是启动先验，没有校准样本。0.1% 的来由：死参数量出来是 0，而 16:9 画布上换一行小字约 0.15%。合法率只量「不出错」，量不了「好不好看」。
+90% 与 0.1% 是启动先验，没有校准样本。0.1% 的来由：死参数量出来是 0，而 16:9 画布上换一行小字约 0.15%。
+「8 类」的来由：写死四种版式的海报量出来是 5 类，版式规则化之后 12 类以上。聚类只看版面相关系数（`struct` ≥ 0.90，单链）——
+表达范围的缺口在骨架，不在画面。表达范围的样张在 `sheets/<id>.variety.png`，**要亲眼看**：类数量不出好不好看。合法率只量「不出错」，量不了「好不好看」。
 
 入库先留人工关口：执行者在工作目录里产出候选条目并跑 `gate --dir`，缩略图、样张、扫参结果都落在那个目录；
 过了门由人把文件挪进 `forgegen/library/`，跑 `index --write`。
@@ -617,5 +636,7 @@ def build(c):                        # c 是全部参数的取值；返回完整
 `gen(id, makes, medium, spec, params, notes)` 与 `Param(desc, default, choices, lo, hi, step, alts, content)` 的参数名；
 `svg(id, **参数)` 返回 SVG 文本、`render(id, out, png=None, **参数)` 返回 `(SVG 路径, PNG 路径或 None)`（`png` 是倍数，这个名字是保留的，条目参数不能叫它）；
 参数名或取值写错抛 `ValueError`；`INDEX.md` 由工具生成、总表在前；
-`recipes.frame(W, H, floor=18)` 及它的 `u` `pad` `margin` `SP` `px(k)` `sz_<角色>` `tokens()`，`wrap()` 的避头尾。
+`recipes.frame(W, H, floor=18)` 及它的 `u` `pad` `margin` `SP` `px(k)` `sz_<角色>` `tokens()`，`wrap()` 的避头尾与均衡；
+`gen(…, varied=False)`；`arts.py` 的 `art(名字, 一句话)` `names()` `get(名字)` 与画面函数的参数 `(x, y, w, h, T, seed)`；
+`fragment(id, **参数)` 返回 `(片段, 宽, 高)`：条目当零件用。片段是 `<svg>` 里除 `<title>/<desc>` 和底色矩形之外的全部内容，坐标是条目自己画幅里的绝对坐标——放进大画布用 `<g transform="translate(x,y)">` 平移，不要缩放（描边会被一起放大）；同一张图里放两个片段前先确认 id 不撞。
 不承诺 `gate.py` 的内部函数。

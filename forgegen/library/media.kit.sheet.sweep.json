@@ -1,20 +1,23 @@
 {
  "id": "media.kit.sheet",
  "generator_sha": "d7c59c0bd760",
- "date": "2026-12-03",
+ "date": "2026-12-09",
  "samples": 10,
  "n": 17,
  "valid_rate": 1.0,
- "min_visible": 0.002,
+ "min_visible": 0.001,
+ "variety": 10,
+ "variety_n": 24,
  "passed": true,
  "probes": [
   {
    "param": "progress",
    "value": 0,
-   "visible": 0.0225,
+   "visible": 0.0223,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "names",
@@ -22,50 +25,56 @@
     "play",
     "pause"
    ],
-   "visible": 0.2518,
+   "visible": 0.247,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "scale",
    "value": 4,
-   "visible": 0.2554,
+   "visible": 0.2548,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "gap",
    "value": 48,
-   "visible": 0.2223,
+   "visible": 0.2232,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "stroke",
    "value": 1.5,
-   "visible": 0.0167,
+   "visible": 0.0165,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "hue",
    "value": 0,
-   "visible": 0.0967,
+   "visible": 0.0947,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "dark",
    "value": true,
-   "visible": 0.996,
+   "visible": 0.9971,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   }
  ],
  "random": [

@@ -6,6 +6,8 @@
  "n": 18,
  "valid_rate": 1.0,
  "min_visible": 0.001,
+ "variety": 2,
+ "variety_n": 24,
  "passed": true,
  "probes": [
   {

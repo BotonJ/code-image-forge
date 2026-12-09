@@ -71,7 +71,7 @@ STYLES = {"halftone": tile_halftone, "contour": tile_contour, "truchet": tile_tr
          hue=Param("色相 0–360", 226, lo=0, hi=359),
          dark=Param("深色底", False, choices=[False, True]),
          ink=Param("图案浓淡：1 是原样，越小越淡。要压正文时 0.15–0.3", 1.0, lo=0.1, hi=1.0, step=0.05),
-     ))
+     ), varied=True)
 def build(c):
     T = R.palette(c["hue"], "analog", c["dark"])
     body = R.group("g-ink", STYLES[c["style"]](c, T), opacity=c["ink"])      # 整幅图案在一层里：浓淡就是这一层的不透明度

@@ -106,7 +106,7 @@ forge init --asset poster         # 可选：从样板起步，复制 gen.py + s
 
 选择器：`#id` · `g:组id` · `.class` · 标签名（`text` `rect` `path`…）· `*` · 裸 id。
 
-- **每写一条新断言，先用一个必然失败的值跑一次 `check`，看到对应的 ✗ 再改回真要求。** 没见过它报错的断言，不算在查。
+- **每写一条新断言，先让它报一次错。** 跑 `forge prove out/a.svg --spec spec.json`：它把每条断言逐条改坏、各跑一次 `check`，全部看到 ✗ 才算在查（钩子加的类型要手工证伪）。没见过它报错的断言，不算在查。
 - 带百分比的数字写明分母（「墨量相差不超过 15 个百分点」，不是「约 15%」）。
 - 写不进 `use` / `assert` / `forbid` 的要求，这个技能接不了——先把它问清楚。
 - 写进 `assert` 但验证器不认的东西（键名、类型、参数写错）会报错并算进表头的「没查」——那条要求等于没提。改 spec，不要绕过去。
@@ -114,7 +114,7 @@ forge init --asset poster         # 可选：从样板起步，复制 gen.py + s
 
 ## 6. 第二步：写生成器（短程序）
 
-**先查库：** `forge library list`。有对得上的生成器，就 `forge library show <id>` 看参数、`forge library render <id> -o out/a.svg --set 参数=值` 出图，
+**先查库：** `forge library list`。有对得上的生成器，就 `forge library show <id>` 看参数、`forge library render <id> -o out/a.svg --params 参数.json` 出图（值都写在 JSON 文件里；PowerShell 下必须这样，命令行里的引号会被吃掉），
 然后从 §7 的闭环接着走——不必再写程序。没有对得上的，才照下面自己写；写法照 `forgegen/library/*.py`，
 写完在工作目录里过 `forge library gate --dir <目录>` 再入库（`references/interface.md` §10）；
 条目里的尺寸从画幅令牌取（`R.frame`），不写裸数。
@@ -255,7 +255,7 @@ SVG 用真正的 `<text>`、固定 `viewBox`，交付后仍能在 Illustrator / 
 | 细节越堆越多 | 回到「少量大图元」；每加一个元素问它承担什么信息 |
 | 文件很大 | 程序化画面 + 图元合并 + 坐标最多两位小数；别嵌位图 |
 | 缩略图下看不清 | `view --thumb`；`must_work_at` 写进 spec |
-| 断言没报过错 | 用必然失败的值跑一次 `check`，确认它在查；还不报就是类型或参数写错了，看表头的「没查」 |
+| 断言没报过错 | `forge prove`（逐条改坏再查）；还不报就是类型或参数写错了，看表头的「没查」 |
 | 检查结果不对劲 | 先看表头：`spec：` 是不是「套错了 spec」（画布对不上会提示），几何来源是不是静态近似 |
 
 ## 13. 文件

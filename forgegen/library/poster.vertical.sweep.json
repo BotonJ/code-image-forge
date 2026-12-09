@@ -1,13 +1,33 @@
 {
  "id": "poster.vertical",
- "generator_sha": "8df9431603e6",
+ "generator_sha": "79842d9d37f3",
  "date": "2026-12-09",
  "samples": 10,
- "n": 19,
+ "n": 22,
  "valid_rate": 1.0,
  "min_visible": 0.001,
+ "variety": 11,
+ "variety_n": 24,
  "passed": true,
  "probes": [
+  {
+   "param": "layout",
+   "value": "split",
+   "visible": 0.2709,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "art",
+   "value": "contour",
+   "visible": 0.0639,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
   {
    "param": "seed",
    "value": 9999,
@@ -51,6 +71,15 @@
    "param": "kicker",
    "value": "开源工作坊 · 第三期",
    "visible": 0.0043,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
+   "param": "kicker_px",
+   "value": 28,
+   "visible": 0.0054,
    "errors": 0,
    "codes": [],
    "error": "",
@@ -101,46 +130,10 @@
  "random": [
   {
    "params": {
-    "seed": 1865,
-    "size": [
-     1080,
-     1440
-    ],
-    "kicker": "CODE × DESIGN",
-    "subtitle": "从零开始：写出你的第一个图形生成器"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "kicker": "开源工作坊 · 第三期",
-    "lines": [
-     "11.02 周日 10:00",
-     "线上 · 免费参加"
-    ],
-    "footer": "报名请戳阅读原文"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 465,
+    "layout": "split",
+    "hue": 100,
     "dark": true,
-    "size": [
-     1080,
-     1440
-    ],
-    "title": [
-     "用程序",
-     "画出素材"
-    ],
-    "footer": "报名请戳阅读原文"
+    "kicker": "开源工作坊 · 第三期"
    },
    "errors": 0,
    "warns": 0,
@@ -149,78 +142,32 @@
   },
   {
    "params": {
-    "seed": 5345,
-    "hue": 64,
-    "kicker": "CODE × DESIGN",
-    "title": [
-     "代码即画笔"
-    ],
-    "subtitle": "图标、海报、纹理，都从几十行代码开始",
-    "lines": [
-     "11.02 周日 10:00",
-     "线上 · 免费参加"
-    ]
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 7450,
-    "dark": true,
-    "size": [
-     1080,
-     1440
-    ],
-    "kicker": "开源工作坊 · 第三期",
-    "title": [
-     "代码即画笔"
-    ],
-    "subtitle": "图标、海报、纹理，都从几十行代码开始"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
+    "art": "weave",
     "size": [
      1000,
      1414
     ],
-    "kicker": "开源工作坊 · 第三期",
-    "lines": [
-     "11.02 周日 10:00",
-     "线上 · 免费参加"
-    ],
-    "footer": "报名请戳阅读原文"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "hue": 321,
-    "dark": true,
-    "kicker": "开源工作坊 · 第三期",
-    "subtitle": "图标、海报、纹理，都从几十行代码开始"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 3613,
-    "hue": 118,
-    "kicker": "开源工作坊 · 第三期",
+    "kicker": "CODE × DESIGN",
+    "kicker_px": 28,
     "subtitle": "从零开始：写出你的第一个图形生成器",
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "layout": "full",
+    "seed": 9100,
+    "kicker_px": 32,
+    "title": [
+     "代码即画笔"
+    ],
     "footer": "报名请戳阅读原文"
    },
    "errors": 0,
@@ -230,16 +177,104 @@
   },
   {
    "params": {
-    "hue": 219,
-    "dark": true,
-    "size": [
-     1080,
-     1440
-    ],
+    "layout": "top",
+    "art": "weave",
+    "hue": 149,
+    "kicker": "CODE × DESIGN",
     "title": [
      "用程序",
      "画出素材"
     ],
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ],
+    "footer": "报名请戳阅读原文"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "layout": "split",
+    "art": "plant",
+    "kicker_px": 32,
+    "title": [
+     "代码即画笔"
+    ],
+    "footer": "报名请戳阅读原文"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "layout": "full",
+    "seed": 7754,
+    "hue": 280,
+    "dark": true,
+    "kicker_px": 32,
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ],
+    "footer": "报名请戳阅读原文"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 822,
+    "dark": true,
+    "kicker": "开源工作坊 · 第三期",
+    "title": [
+     "周末",
+     "工作坊"
+    ],
+    "subtitle": "从零开始：写出你的第一个图形生成器",
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "layout": "full",
+    "art": "plant",
+    "seed": 5188,
+    "size": [
+     1080,
+     1440
+    ],
+    "kicker": "CODE × DESIGN",
+    "kicker_px": 32,
+    "subtitle": "从零开始：写出你的第一个图形生成器",
+    "lines": [
+     "11.02 周日 10:00",
+     "线上 · 免费参加"
+    ]
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "layout": "split",
+    "dark": true,
     "subtitle": "图标、海报、纹理，都从几十行代码开始",
     "lines": [
      "11.02 周日 10:00",
@@ -253,20 +288,18 @@
   },
   {
    "params": {
-    "hue": 99,
+    "hue": 225,
     "dark": true,
     "size": [
      1000,
      1414
     ],
-    "title": [
-     "用程序",
-     "画出素材"
-    ],
+    "subtitle": "图标、海报、纹理，都从几十行代码开始",
     "lines": [
      "11.02 周日 10:00",
      "线上 · 免费参加"
-    ]
+    ],
+    "footer": "报名请戳阅读原文"
    },
    "errors": 0,
    "warns": 0,

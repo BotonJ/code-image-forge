@@ -1,11 +1,13 @@
 {
  "id": "texture.tile",
- "generator_sha": "42a4e221e347",
+ "generator_sha": "ab58455f897c",
  "date": "2026-12-09",
  "samples": 10,
  "n": 17,
  "valid_rate": 1.0,
  "min_visible": 0.001,
+ "variety": 24,
+ "variety_n": 24,
  "passed": true,
  "probes": [
   {

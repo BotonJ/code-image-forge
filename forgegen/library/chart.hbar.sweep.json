@@ -1,11 +1,13 @@
 {
  "id": "chart.hbar",
- "generator_sha": "76abef27660d",
+ "generator_sha": "45fd53eb1f26",
  "date": "2026-12-09",
  "samples": 10,
  "n": 20,
  "valid_rate": 1.0,
  "min_visible": 0.001,
+ "variety": 4,
+ "variety_n": 24,
  "passed": true,
  "probes": [
   {
@@ -209,7 +211,7 @@
     ],
     "title": "前三个月合计 39 件",
     "source": "示意数据（illustration）",
-    "unit": "件",
+    "unit": "小时",
     "sort": false,
     "hue": 99,
     "dark": true
@@ -340,7 +342,7 @@
    "params": {
     "title": "前三个月合计 39 件",
     "subtitle": "各项预算占比 · 按高低排列",
-    "unit": "件",
+    "unit": "小时",
     "hue": 330,
     "dark": true
    },

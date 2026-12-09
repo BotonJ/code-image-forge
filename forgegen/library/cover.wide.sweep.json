@@ -1,11 +1,13 @@
 {
  "id": "cover.wide",
- "generator_sha": "05419323d662",
+ "generator_sha": "cbeba4618464",
  "date": "2026-12-09",
  "samples": 10,
- "n": 21,
+ "n": 23,
  "valid_rate": 1.0,
  "min_visible": 0.001,
+ "variety": 14,
+ "variety_n": 24,
  "passed": true,
  "probes": [
   {
@@ -18,9 +20,18 @@
    "skipped": false
   },
   {
+   "param": "layout",
+   "value": "right",
+   "visible": 0.2791,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
    "param": "art",
-   "value": "truchet",
-   "visible": 0.1966,
+   "value": "dither",
+   "visible": 0.3509,
    "errors": 0,
    "codes": [],
    "error": "",
@@ -75,6 +86,15 @@
    "skipped": false
   },
   {
+   "param": "kicker_px",
+   "value": 28,
+   "visible": 0.0377,
+   "errors": 0,
+   "codes": [],
+   "error": "",
+   "skipped": false
+  },
+  {
    "param": "title",
    "value": [
     "代码生图",
@@ -121,34 +141,9 @@
   {
    "params": {
     "seed": 1415,
-    "text_share": 0.32,
-    "size": [
-     1600,
-     900
-    ],
-    "title": [
-     "代码生图",
-     "实战"
-    ]
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 9826,
-    "hue": 235,
+    "art": "dither",
     "dark": true,
-    "size": [
-     1600,
-     900
-    ],
-    "title": [
-     "短程序"
-    ],
-    "subtitle": "十个常见坑与对策",
+    "kicker": "季度复盘",
     "lines": [
      "主讲：周舟",
      "线上直播"
@@ -162,10 +157,18 @@
   },
   {
    "params": {
-    "seed": 2855,
-    "text_share": 0.4,
-    "dark": true,
-    "kicker": "季度复盘"
+    "seed": 1056,
+    "layout": "panel",
+    "text_share": 0.6,
+    "hue": 138,
+    "size": [
+     1600,
+     900
+    ],
+    "kicker": "季度复盘",
+    "kicker_px": 28,
+    "subtitle": "十个常见坑与对策",
+    "footer": "欢迎旁听"
    },
    "errors": 0,
    "warns": 0,
@@ -174,13 +177,23 @@
   },
   {
    "params": {
-    "text_share": 0.58,
-    "hue": 91,
-    "size": [
-     1600,
-     900
+    "layout": "right",
+    "kicker_px": 32,
+    "lines": [
+     "主讲：周舟",
+     "线上直播"
     ],
-    "kicker": "季度复盘"
+    "footer": "欢迎旁听"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "dark": true,
+    "footer": "欢迎旁听"
    },
    "errors": 0,
    "warns": 0,
@@ -190,6 +203,22 @@
   {
    "params": {
     "art": "truchet",
+    "text_share": 0.4,
+    "hue": 242,
+    "kicker_px": 28,
+    "footer": "欢迎旁听"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "layout": "panel",
+    "art": "scatter",
+    "hue": 239,
+    "kicker_px": 32,
     "subtitle": "十个常见坑与对策"
    },
    "errors": 0,
@@ -199,83 +228,80 @@
   },
   {
    "params": {
-    "seed": 6078,
-    "art": "dots",
-    "text_share": 0.46,
+    "art": "dither",
+    "text_share": 0.58,
+    "hue": 37,
+    "dark": true,
+    "size": [
+     1600,
+     900
+    ],
     "kicker": "季度复盘",
-    "footer": "欢迎旁听"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "art": "dots",
-    "text_share": 0.46,
-    "dark": true,
-    "subtitle": "十个常见坑与对策",
-    "footer": "欢迎旁听"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "dark": true,
-    "size": [
-     1600,
-     900
-    ],
-    "kicker": "OPEN SOURCE MONTH",
-    "subtitle": "十个常见坑与对策",
-    "lines": [
-     "主讲：周舟",
-     "线上直播"
-    ],
-    "footer": "欢迎旁听"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 7411,
-    "text_share": 0.36,
-    "hue": 243,
-    "kicker": "OPEN SOURCE MONTH",
-    "footer": "欢迎旁听"
-   },
-   "errors": 0,
-   "warns": 0,
-   "codes": [],
-   "error": ""
-  },
-  {
-   "params": {
-    "seed": 6236,
-    "art": "dots",
-    "text_share": 0.48,
-    "hue": 341,
-    "dark": true,
-    "size": [
-     1600,
-     900
-    ],
+    "kicker_px": 28,
     "title": [
-     "代码生图",
-     "实战"
+     "短程序"
     ],
-    "subtitle": "十个常见坑与对策",
     "lines": [
      "主讲：周舟",
      "线上直播"
-    ]
+    ],
+    "footer": "欢迎旁听"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "art": "terrain",
+    "text_share": 0.38,
+    "size": [
+     1600,
+     900
+    ],
+    "kicker": "OPEN SOURCE MONTH",
+    "kicker_px": 32,
+    "title": [
+     "短程序"
+    ],
+    "footer": "欢迎旁听"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 4763,
+    "art": "dots",
+    "text_share": 0.4,
+    "hue": 32,
+    "kicker": "OPEN SOURCE MONTH",
+    "kicker_px": 28,
+    "footer": "欢迎旁听"
+   },
+   "errors": 0,
+   "warns": 0,
+   "codes": [],
+   "error": ""
+  },
+  {
+   "params": {
+    "seed": 8235,
+    "text_share": 0.54,
+    "hue": 78,
+    "size": [
+     1600,
+     900
+    ],
+    "kicker_px": 28,
+    "lines": [
+     "主讲：周舟",
+     "线上直播"
+    ],
+    "footer": "欢迎旁听"
    },
    "errors": 0,
    "warns": 0,

@@ -89,6 +89,9 @@ def _spec_path(svg_path, explicit):
         p = os.path.join(cand, "spec.json")
         if os.path.isfile(p):
             return p
+        near = [q for q in glob.glob(os.path.join(cand, "*spec.json")) if not q.endswith(".probe.json")]
+        if len(near) == 1:                                  # 没有 spec.json、但目录里恰好只有一份 <名字>spec.json：就是它
+            return near[0]
     return None
 
 
@@ -97,7 +100,7 @@ def load_spec(svg_path, explicit):
     if not p:
         return {}
     try:
-        with open(p, encoding="utf-8") as f:
+        with open(p, encoding="utf-8-sig") as f:            # utf-8-sig：容忍 PowerShell 的 Set-Content 写出的 BOM
             spec = json.load(f)
     except Exception as e:
         fail("spec 读取失败（%s）：%s" % (p, e))
@@ -280,6 +283,13 @@ def auto_png(src, scale=1.0):
     return src, None
 
 
+def _scale_tag(scale):
+    """放大图的文件名后缀：2 → @2x，1.5 → @1.5x，1 → 空。与 forgegen.render 的命名一致。"""
+    if not scale or abs(scale - 1.0) < 1e-9:
+        return ""
+    return "@%sx" % (int(scale) if float(scale).is_integer() else scale)
+
+
 def derived(png, suffix):
     return os.path.splitext(png)[0] + "." + suffix + ".png"
 
@@ -353,7 +363,7 @@ def cmd_init(a):
 
 # ------------------------------------------------------------------ render / measure
 def cmd_render(a):
-    out = a.out or os.path.splitext(a.svg)[0] + ".png"
+    out = a.out or os.path.splitext(a.svg)[0] + _scale_tag(a.scale) + ".png"    # 放大图另起名字，不覆盖 1× 图
     try:
         be = K.render(a.svg, out, a.scale)
     except Exception as e:
@@ -717,7 +727,15 @@ def cmd_sheet(a):
 
 
 def cmd_tiletest(a):
-    bmp = K.Bitmap.load(a.png)
+    name = a.png
+    if name.lower().endswith(".svg"):                       # 给的是 SVG：先渲成 PNG 再测，预览仍按 SVG 的名字起
+        png = os.path.splitext(name)[0] + ".png"
+        try:
+            K.render(name, png, 1.0)
+        except Exception as e:
+            fail("渲染失败：%s" % e)
+        name = png
+    bmp = K.Bitmap.load(name)
     s = K.seam_ratio(bmp)
     worst = max(s["x"], s["y"])
     verdict = ("✓ 看不出缝" if worst <= 1.2 else
@@ -731,7 +749,7 @@ def cmd_tiletest(a):
     for j in range(n):
         for i in range(n):
             _blit(out, bmp, i * bmp.w, j * bmp.h)
-    path = a.out or derived(a.png, "tiled%d" % n)
+    path = a.out or derived(a.png, "tiled%d" % n)          # 预览的名字跟着输入走：传 SVG 就挨着 SVG
     out.save(path)
     say("✓ %s  （%d×%d 平铺预览，看接缝就点开它）" % (path, n, n))
     return 0 if worst <= 2 else 1
@@ -815,6 +833,8 @@ def cmd_log(a):
     if not a.svg and not a.no_check:
         fail("log 要量这一轮的指标：加 --svg out/a.svg（工具自己跑 check）。确实没有图可量，就加 --no-check——"
              "这一轮会记成「没有指标」，status 不会替你下结论")
+    if not os.path.isdir(a.dir):
+        os.makedirs(a.dir)                                  # 每张图一个状态目录时，第一笔 log 不该因为目录还没建就崩
     st, p = _state(a, create=True)
     rec = dict(round=a.round, action=a.action, verdict=a.verdict, note=a.note or "", metrics=None,
                time=datetime.datetime.now().strftime("%H:%M:%S"))
@@ -918,6 +938,107 @@ def cmd_library(a):
         sys.path.insert(0, SKILL)
     import forgegen.cli
     return forgegen.cli.run(a, sys.modules[__name__])
+
+
+# ------------------------------------------------------------------ prove
+_PROBE_FLIP = {"edge": {"left": "right", "right": "left", "center": "right", "top": "bottom", "bottom": "top", "middle": "bottom"},
+               "dir": {"above": "below", "below": "above", "left-of": "right-of", "right-of": "left-of"}}
+
+
+def _probe_break(a, cand):
+    """把一条断言改成一个必然失败、但仍被验证器认得的值。cand 是图里真存在的元素 id。
+    没有准备失败值的类型（例如钩子加的）返回 None。"""
+    b = dict(a)
+    t = b["type"]
+    if t == "count":
+        b.update({"n": b["n"] + 7} if "n" in b else {"min": 999})
+    elif t == "inside":
+        b["b"] = "#" + cand
+    elif t == "outside":
+        b["b"] = "safe"                                     # a 在安全区里面，所以「在安全区外面」必然不成立
+    elif t in ("gap", "inset", "pair_gap"):
+        b["min"] = 9999
+    elif t == "align":
+        b["edge"] = _PROBE_FLIP["edge"].get(b.get("edge"), "left")
+    elif t == "order":
+        b["dir"] = _PROBE_FLIP["dir"].get(b.get("dir"), "below")
+    elif t == "font_min":
+        b["min"] = 999
+    elif t == "font_max":
+        b["max"] = 1
+    elif t == "size_min":
+        b.update(min_w=99999, min_h=99999)
+    elif t == "stroke_in":
+        b["values"] = [999]
+    else:
+        return None
+    return b
+
+
+def _probe_cand(svg_path):
+    """给 inside 的探针找一个「真存在、又装不下 a」的元素：文档里第一个带 id 的文字。"""
+    with open(svg_path, encoding="utf-8") as f:
+        txt = f.read()
+    for m in re.finditer(r"<text\b([^>]*)>", txt):
+        i = re.search(r'\bid="([^"]+)"', m.group(1))
+        if i:
+            return i.group(1)
+    for m in re.finditer(r'\bid="([^"]+)"', txt):
+        if m.group(1) not in ("bg", "background"):
+            return m.group(1)
+    fail("图里找不到带 id 的元素，没法给 inside 断言准备失败值")
+
+
+def _probe_run(svg, spec):
+    """带一份 spec 跑一次 check 的流程，返回硬错误的代码集合。analyze 自己不打印，所以直接取它返回的问题列表。"""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            g, issues, info = analyze(svg, spec)
+        return set(i["code"] for i in issues if i["sev"] == "error")
+    except SystemExit:                                       # check 自己放弃了（例如不是合法 XML）
+        return set(["ABORTED"])
+
+
+def cmd_prove(a):
+    """逐条证伪：把 spec 里每条断言改成一个必然失败的值，各跑一次 check——必须看到 ✗ 才算这条断言真的在查。"""
+    spec = load_spec(a.svg, a.spec)
+    asserts = spec.get("assert") or []
+    if not asserts:
+        fail("这份 spec 里没有 assert，没有可证伪的断言")
+    if not os.path.isfile(a.svg):
+        fail("找不到文件：%s" % a.svg)
+    base = _probe_run(a.svg, spec)
+    if "ABORTED" in base:
+        fail("这张图带着这份 spec 跑不了 check（例如不是合法 XML，或 spec 本身有问题）：先让 check 跑通")
+    cand = _probe_cand(a.svg)
+    tmp = spec["_path"] + ".probe.json"
+    bad = []
+    say("证伪  %s   断言 %d 条（基线错误码：%s）" % (os.path.basename(a.svg), len(asserts), "、".join(sorted(base)) or "无"))
+    for i, aOne in enumerate(asserts):
+        if a.index is not None and a.index != i:
+            continue
+        broken = _probe_break(aOne, cand)
+        if broken is None:
+            say("  %d  %-10s 没有准备失败值（钩子加的类型要手工证伪）" % (i + 1, aOne.get("type")))
+            bad.append(i + 1)
+            continue
+        probe = dict(spec)
+        probe["assert"] = [broken]
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(probe, f, ensure_ascii=False, indent=2)
+        try:
+            out = _probe_run(a.svg, probe)
+        finally:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        new = sorted(c for c in out if c not in base)
+        if new:
+            say("  %d  %-10s ✓ 改坏后报了 %s   %s" % (i + 1, aOne.get("type"), "、".join(new), (aOne.get("why") or "")[:40]))
+        else:
+            say("  %d  %-10s ✗ 改坏了也没报错——这条断言没在查，改写法   %s" % (i + 1, aOne.get("type"), (aOne.get("why") or "")[:40]))
+            bad.append(i + 1)
+    say("结论：%s" % ("每条断言都真的在查" if not bad else "没证伪的断言：%s" % bad))
+    return 1 if bad else 0
 
 
 # ------------------------------------------------------------------ selftest
@@ -1137,6 +1258,50 @@ def _self_cases():
     add("钩子", "钩子里对象不存在：算没查，原因写进表头", "extra.svg", "extra-absent.json", static=True, want_out=["对象不存在 1"])
     add("日志", "log 自己量指标，history 出前后对比；没图可量要明说", "clean.svg", checks=[logflow])
     add("渲染", "render -s 2：画布放大，内容跟着放大（@2x 交付）", "clean.svg", b=True, checks=[scales])
+    def proving(_):
+        """证伪：内置类型的断言逐条改坏都要报错；对象不存在的断言（恒成立）必须被点名。"""
+        bad, d = [], tempfile.mkdtemp(prefix="forge-selftest-prove-")
+        try:
+            c, o = _self_run(["prove", os.path.join(T, "clean.svg"), "--spec", os.path.join(T, "spec-ok.json")])
+            if c != 0 or "每条断言都真的在查" not in o or o.count("✓") < 7:
+                bad.append("spec-ok 的 7 条断言应该都能证伪（退出码 %s）：%s" % (c, o[-300:]))
+            vac = os.path.join(d, "spec.json")
+            with open(vac, "w", encoding="utf-8") as f:                  # 对象不存在：这条断言恒成立
+                json.dump({"assert": [{"type": "gap", "a": "no-such-id", "b": "t-foot", "min": 10},
+                                      {"type": "font_min", "a": "text", "min": 12}]}, f)
+            svg = os.path.join(d, "a.svg")
+            shutil.copy(os.path.join(T, "clean.svg"), svg)
+            c, o = _self_run(["prove", svg])
+            if c != 1 or "没证伪的断言：[1]" not in o or "✓" not in o:
+                bad.append("对象不存在的断言应该被点名、其余照常证伪、退出 1（退出码 %s）：%s" % (c, o[-300:]))
+            return bad
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def naming(_):
+        """render -s 2 不给 -o：出 <名字>@2x.png，不覆盖 1× 图；log --dir 目录不存在时自己建。"""
+        bad, d = [], tempfile.mkdtemp(prefix="forge-selftest-name-")
+        try:
+            svg = os.path.join(d, "a.svg")
+            shutil.copy(os.path.join(T, "clean.svg"), svg)
+            for sc in ("1", "2"):
+                c, o = _self_run(["render", svg, "-s", sc])
+                if c != 0:
+                    return ["render -s %s 失败：%s" % (sc, o[-200:])]
+            if not os.path.isfile(os.path.join(d, "a@2x.png")):
+                bad.append("render -s 2 不给 -o 时应该出 a@2x.png")
+            if K.Bitmap.load(os.path.join(d, "a.png")).w != 400:
+                bad.append("render -s 2 覆盖了 1× 图")
+            nd = os.path.join(d, "new", "sub")
+            c, o = _self_run(["log", "--dir", nd, "--round", "1", "--action", "x", "--no-check"])
+            if c != 0 or not os.path.isfile(os.path.join(nd, "forge_state.json")):
+                bad.append("log --dir 指向不存在的目录时应该自己建（退出码 %s）：%s" % (c, o[-200:]))
+            return bad
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    add("证伪", "prove：每条断言改坏后都报错；对象不存在的断言被点名", "clean.svg", b=True, checks=[proving])
+    add("命名", "render -s 2 不覆盖 1× 图；log --dir 自己建目录", "clean.svg", b=True, checks=[naming])
     add("文档", "文档对表：每个问题代码、每种断言、rules 的每个键，SKILL.md / interface.md / loop.md 里都有", "clean.svg", checks=[docsync])
     add("库", "生成器库：出图可复现、扫参不过期、索引对得上；出图与样板一致；参数或 id 写错要报", "clean.svg", checks=[library])
     return C
@@ -1207,7 +1372,7 @@ def main(argv=None):
         epilog="退出码：check 发现 error 返回 1；渲染器缺失或输入有误返回 2；其余 0。\n"
                "每个命令的参数见 forge.py <命令> -h；说明与给附加技能的接口见 references/interface.md。")
     sub = ap.add_subparsers(dest="cmd", required=True, title="子命令")
-    SVG, SPEC, OUT = "SVG 文件", "spec.json（不写就依次找：图所在目录 → 上一级目录 → 当前目录）", "输出文件"
+    SVG, SPEC, OUT = "SVG 文件", "spec.json（不写就依次找：图所在目录 → 上一级目录 → 当前目录里的 spec.json，或那里唯一的一份 *spec.json）", "输出文件"
     STATIC = "不用浏览器：纯静态近似，没有像素层"
 
     s = sub.add_parser("doctor", help="检查环境：渲染器、中文字体，并给出你能走哪条观察路径")
@@ -1220,7 +1385,7 @@ def main(argv=None):
     s = sub.add_parser("render", help="SVG → PNG")
     s.add_argument("svg", help=SVG)
     s.add_argument("-o", "--out", help=OUT + "（默认与 SVG 同名的 .png）")
-    s.add_argument("-s", "--scale", type=float, default=1.0, help="放大倍数：2 出 @2x 图，画布与内容一起放大（默认 1）")
+    s.add_argument("-s", "--scale", type=float, default=1.0, help="放大倍数：2 出 @2x 图，画布与内容一起放大（默认 1）；不给 -o 时输出 <名字>@2x.png，不覆盖 1× 图")
     s.set_defaults(fn=cmd_render)
     s = sub.add_parser("measure", help="让浏览器回传每个元素的实测包围盒（JSON）")
     s.add_argument("svg", help=SVG)
@@ -1293,7 +1458,7 @@ def main(argv=None):
     s.add_argument("-o", "--out", help=OUT + "（默认 sheet.png）")
     s.set_defaults(fn=cmd_sheet)
     s = sub.add_parser("tiletest", help="无缝检测 + 平铺预览")
-    s.add_argument("png", help="PNG 文件（一块纹理）")
+    s.add_argument("png", help="一块纹理（PNG，或直接给 SVG）")
     s.add_argument("--tiles", type=int, default=2, help="预览拼几乘几（默认 2）")
     s.add_argument("-o", "--out", help=OUT + "（默认 <名字>.tiled<N>.png）")
     s.set_defaults(fn=cmd_tiletest)
@@ -1324,6 +1489,11 @@ def main(argv=None):
     s.add_argument("files", nargs="+", help="要存的文件：SVG、PNG、gen.py、spec.json……")
     s.add_argument("--dir", default=".", help="项目目录（默认当前目录）")
     s.set_defaults(fn=cmd_snapshot)
+    s = sub.add_parser("prove", help="证伪：把每条断言改坏各跑一次 check，必须看到 ✗ 才算这条断言在查")
+    s.add_argument("svg", help=SVG)
+    s.add_argument("--spec", help=SPEC)
+    s.add_argument("--only", dest="index", type=int, help="只证伪第几条（从 1 数）")
+    s.set_defaults(fn=cmd_prove)
     s = sub.add_parser("selftest", help="回归自检：scripts/selftest/ 的样本逐个过 check；改过 forge.py / forgekit.py 就跑")
     s.set_defaults(fn=cmd_selftest)
     s = sub.add_parser("library", help="生成器库：先查索引，命中了只填参数；新写的生成器过门再进来")
@@ -1339,11 +1509,13 @@ def main(argv=None):
     x.add_argument("--png", dest="scale", type=float, help="顺带渲染 PNG：给倍数（4 出 4 倍图）；不给只出 SVG")
     x.add_argument("--set", action="append", dest="param", metavar="参数=值",
                    help="要改的参数，可重复；值按 JSON 读：--set seed=3 --set dark=true --set title='[\"a\",\"b\"]'")
+    x.add_argument("--params", dest="pfile", help="参数文件（JSON 对象）：带引号、空格、数组的值走文件最稳，PowerShell 下必须走它")
     x.set_defaults(fn=cmd_library)
-    x = ls.add_parser("gate", help="入库门：确定性 / spec / 语义参数 / 扫参，四关都过才进索引")
+    x = ls.add_parser("gate", help="入库门：确定性 / spec / 语义参数 / 扫参；装饰类条目另查表达范围")
     x.add_argument("ids", nargs="*", help="查哪些生成器（默认全部）")
     x.add_argument("--samples", type=int, default=10, help="随机组合的扫参样本数（默认 10；另加每个可扫参数各一个）")
     x.add_argument("--min-valid", type=float, default=0.9, help="合法率下限（默认 0.9，启动先验）")
+    x.add_argument("--min-variety", type=int, help="表达范围下限：随机 24 张里版面上至少分得出几类（默认 8）；0 表示只报数不判")
     x.add_argument("--dir", help="查工作目录里的候选条目（目录下含 @gen( 的 .py）；过了门再把文件挪进 forgegen/library/，扫参结果与缩略图也一起挪")
     x.set_defaults(fn=cmd_library)
     x = ls.add_parser("index", help="索引正文：不给 --write 只打印")

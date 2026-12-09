@@ -53,6 +53,12 @@ def run(a, F):
         return 0
     if c == "render":
         kw = {}
+        if getattr(a, "pfile", None):                         # 参数文件：PowerShell 会吃掉命令行里的内层引号，数组会被拆坏
+            with open(a.pfile, encoding="utf-8-sig") as f:    # utf-8-sig：容忍 PowerShell 写出的 BOM
+                kw = json.load(f)
+            if not isinstance(kw, dict):
+                print("! 参数文件里应该是一个 JSON 对象：%s" % _rel(a.pfile))
+                return 2
         for kv in a.param or []:
             k, _, v = kv.partition("=")
             try:                                          # 值按 JSON 读：seed=3 → 3，dark=true → True，title='["a","b"]' → 列表
@@ -80,7 +86,7 @@ def run(a, F):
         if a.ids:
             todo = [e for e in todo if e.id in a.ids]
         for e in todo:
-            if not gate.gate(e, F, K, samples=a.samples, min_valid=a.min_valid):
+            if not gate.gate(e, F, K, samples=a.samples, min_valid=a.min_valid, min_variety=getattr(a, "min_variety", None)):
                 bad.append(e.id)
         if len(todo) > 1:
             print("-" * 72)

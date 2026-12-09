@@ -52,7 +52,7 @@ def header(T, c):
                         alts=["各项预算占比 · 按高低排列"]),
          source=Param("出处行：数据从哪来；示意数据要标明", "示意数据（illustration），仅用于版式示范 · 2026-11", content=True,
                       alts=["示意数据（illustration）"]),
-         unit=Param("数值的单位，跟在刻度与数值后面", "%", choices=["%", "万", "件"]),
+         unit=Param("数值的单位，任意文字，跟在刻度与数值后面", "%", content=True, alts=["万", "件", "小时", "次"]),
          sort=Param("按数值大小排列；表现流程或时间顺序时关掉", True, choices=[True, False]),
          highlight=Param("要高亮的那一项的名字；None 表示最大的那项", None, content=True, alts=["对账"]),
          hue=Param("色相 0–360", 226, lo=0, hi=359),

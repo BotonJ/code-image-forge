@@ -1,11 +1,13 @@
 {
  "id": "icon.sheet",
  "generator_sha": "263f6088c164",
- "date": "2026-12-03",
+ "date": "2026-12-09",
  "samples": 10,
  "n": 16,
  "valid_rate": 1.0,
- "min_visible": 0.002,
+ "min_visible": 0.001,
+ "variety": 3,
+ "variety_n": 24,
  "passed": true,
  "probes": [
   {
@@ -18,7 +20,8 @@
    "visible": 0.2806,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "scale",
@@ -26,7 +29,8 @@
    "visible": 0.158,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "gap",
@@ -34,7 +38,8 @@
    "visible": 0.3139,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "stroke",
@@ -42,7 +47,8 @@
    "visible": 0.0594,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "hue",
@@ -50,7 +56,8 @@
    "visible": 0.1149,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   },
   {
    "param": "dark",
@@ -58,7 +65,8 @@
    "visible": 0.9982,
    "errors": 0,
    "codes": [],
-   "error": ""
+   "error": "",
+   "skipped": false
   }
  ],
  "random": [

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-入库门与扫参：一个条目要进索引，四关都过。数字由工具量，不由人报。
+入库门与扫参：一个条目要进索引，四关都过；装饰类条目（varied=True）另加表达范围一关。数字由工具量，不由人报。
 
   1 确定性    两个独立进程、同一组参数，产出的 SVG 字节相同
   2 spec      断言写得都能查；默认参数下硬错误为 0
   3 语义参数  可扫的参数至少两个；每个单独改动，渲染结果都有看得见的变化
   4 扫参      在可扫的参数上采样，逐个跑 check，合法率不低于下限
+  5 表达范围  装饰类条目：内容与画幅不动，只在风格与结构参数上随机出 24 张，版面上分得出的类数不少于下限
 
 扫参的结果（哪些取值合法、不合法的错在哪个参数上）写成参数空间地图：<id>.sweep.json，
 连同缩略图 thumbs/<id>.png 与样张 sheets/<id>.png。地图记着它对应哪一版生成器，生成器改了就作废。
@@ -79,17 +80,72 @@ def _try(e, kw):
         return None, "%s: %s" % (type(ex).__name__, ex)
 
 
-def sample(e, r, probe=None):
+def sample(e, r, probe=None, pool=None):
     """一组采样参数。probe 给了参数名就只动它，用 probe() 那个值（单独改动，看图上有没有变化）；
-    没给就每个可扫参数各以一半的概率随机换值——至少换一个。"""
+    没给就每个可扫参数各以一半的概率随机换值——至少换一个。pool 限定在哪些参数里采。"""
     if probe:
         return {probe: e.params[probe].probe()}
-    sw = e.sweepable
+    sw = pool or e.sweepable
     kw = dict((p.name, p.draw(r)) for p in sw if r.random() < 0.5)
     if not kw:
         p = r.choice(sw)
         kw = {p.name: p.draw(r)}
     return kw
+
+
+ALIKE = dict(struct=0.90, dhash=0.90, ncd=0.15)     # 「很像」的门槛，与 forge sheet --diversity 相同
+
+
+def _alike(a):
+    """聚类用的「同一类」：版面相关系数（struct）够高——同一张图换了花纹或配色。
+    只看版面：表达范围的缺口在骨架，不在画面（画面有多少种，登记表里数得出来）。
+    与 forge sheet --diversity 不同：那里三个指标任一命中就提醒人来看。"""
+    return a["struct"] >= ALIKE["struct"]
+
+
+def clusters(K, bmps):
+    """把互相「很像」的图并成一类（单链），返回 (类数, 每张图的类号)。量表达范围用：
+    随机出的图里，人眼分得出几类。只换配色的图在版面量（struct）上是一样的，会落进同一类。"""
+    parent = list(range(len(bmps)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(bmps)):
+        for j in range(i + 1, len(bmps)):
+            if find(i) != find(j) and _alike(K.similarity(bmps[i], bmps[j])):
+                parent[find(i)] = find(j)
+    root = {}
+    labels = [root.setdefault(find(i), len(root)) for i in range(len(bmps))]
+    return len(root), labels
+
+
+def variety(e, K, r, d, n=24):
+    """表达范围：内容参数与画幅都不动，只在风格与结构参数上随机取值，出 n 张，数版面上分得出几类。
+    返回 (类数, 位图列表)；风格与结构参数不足两个时返回 (None, [])。"""
+    pool = [p for p in e.sweepable if not p.content and p.name != "size"]
+    if len(pool) < 2:
+        return None, []
+    bmps = []
+    for k in range(n):
+        s, _ = _try(e, sample(e, r, pool=pool))
+        if not s:
+            continue
+        p = os.path.join(d, "variety-%d.svg" % k)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(s)
+        png = p[:-4] + ".png"
+        try:
+            K.render(p, png, 1.0)
+            bmps.append(K.Bitmap.load(png))
+        except RuntimeError:
+            pass
+    if len(bmps) < 2:
+        return 0, bmps
+    return clusters(K, bmps)[0], bmps
 
 
 def _sheet(K, items, cols=6, cell=200, gap=8):
@@ -135,13 +191,15 @@ def _same_ratio(p, v):
     """size 参数的候选值与默认值等比：图只是整体缩放，缩到同一大小后看不出区别，不该按「看不见」算。"""
     d = p.default
     try:
-        return p.name == "size" and isinstance(v, (list, tuple)) and isinstance(d, (list, tuple))             and abs(v[0] / float(v[1]) - d[0] / float(d[1])) < 1e-6
+        return p.name == "size" and isinstance(v, (list, tuple)) and isinstance(d, (list, tuple)) \
+            and abs(v[0] / float(v[1]) - d[0] / float(d[1])) < 1e-6
     except (TypeError, IndexError, ZeroDivisionError):
         return False
 
 
-def gate(e, F, K, samples=10, min_valid=G.MIN_VALID):
-    """对一个条目跑四关，写扫参结果与缩略图（缩略图与样张写在条目所在目录下的 thumbs/、sheets/）。返回 True 表示通过。"""
+def gate(e, F, K, samples=10, min_valid=G.MIN_VALID, min_variety=None):
+    """对一个条目跑四关加表达范围，写扫参结果与缩略图（缩略图与样张写在条目所在目录下的 thumbs/、sheets/）。
+    min_variety 是表达范围的类数下限，不给用 G.MIN_VARIETY；非装饰类条目只报数。返回 True 表示通过。"""
     say = print
     bad, d = [], tempfile.mkdtemp(prefix="forge-gate-")
     try:
@@ -237,6 +295,22 @@ def gate(e, F, K, samples=10, min_valid=G.MIN_VALID):
         if not ok:
             bad.append("扫参")
 
+        # ---- 5 表达范围：只动风格与结构参数，随机出 24 张，版面上分得出几类
+        kinds, vbmps = variety(e, K, random.Random("variety-" + e.id), d)
+        if kinds is None:
+            say("  -  表达范围   风格与结构参数不足两个，不量")
+        else:
+            need = (min_variety if min_variety is not None else G.MIN_VARIETY) if e.varied else None
+            ok = need is None or kinds >= need
+            say("  %s 表达范围   %d 张里版面上分得出 %d 类%s" % (
+                "✓" if ok else "✗", len(vbmps), kinds,
+                "（装饰类条目，下限 %d 类）" % need if need is not None else "（只报数不判：这一类的多样性来自数据与内容）"))
+            if not ok:
+                bad.append("表达范围")
+            if vbmps:
+                os.makedirs(os.path.join(e.dir, "sheets"), exist_ok=True)
+                _sheet(K, [(b, False) for b in vbmps]).save(os.path.join(e.dir, "sheets", e.id + ".variety.png"))
+
         # ---- 落盘：参数空间地图、缩略图、样张
         os.makedirs(os.path.join(e.dir, "thumbs"), exist_ok=True)
         os.makedirs(os.path.join(e.dir, "sheets"), exist_ok=True)
@@ -247,10 +321,11 @@ def gate(e, F, K, samples=10, min_valid=G.MIN_VALID):
             _sheet(K, items).save(os.path.join(e.dir, "sheets", e.id + ".png"))
         with open(os.path.join(e.dir, e.id + ".sweep.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(dict(id=e.id, generator_sha=e.sha(), date=datetime.date.today().isoformat(), samples=samples, n=len(allr),
-                           valid_rate=round(rate, 4), min_visible=G.MIN_VISIBLE, passed=not bad, probes=probes, random=rand),
+                           valid_rate=round(rate, 4), min_visible=G.MIN_VISIBLE, variety=kinds, variety_n=len(vbmps),
+                           passed=not bad, probes=probes, random=rand),
                       f, ensure_ascii=False, indent=1)
             f.write("\n")
-        say("  %s  %s" % ("✓ 通过" if not bad else "✗ 未通过", ("四关都过了" if not bad else "没过的是：" + "、".join(bad))))
+        say("  %s  %s" % ("✓ 通过" if not bad else "✗ 未通过", ("四关与表达范围都过了" if not bad else "没过的是：" + "、".join(bad))))
         return not bad
     finally:
         shutil.rmtree(d, ignore_errors=True)

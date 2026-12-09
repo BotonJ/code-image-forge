@@ -10,8 +10,9 @@ forgegen — 生成器库：会积累的那一部分。
     G.index()                                        # 条目表：id、做什么、哪些参数
     G.svg("poster.vertical", seed=3)                 # → SVG 文本
     G.render("icon.line", "out/lock.svg", glyph="lock", png=4)
+    body, w, h = G.fragment("media.ring", progress=68)  # 条目当零件：不包文档外壳的片段，放进更大的画布
 
-条目写在 forgegen/library/*.py 里，用 @gen 登记；入库要过四关，由工具检查：
+条目写在 forgegen/library/*.py 里，用 @gen 登记；入库要过四关（装饰类条目另加表达范围一关），由工具检查：
 
     python <技能目录>/scripts/forge.py library list          # 读索引（先查这里，命中了就只填参数）
     python <技能目录>/scripts/forge.py library gate [id …]   # 确定性 / spec / 语义参数 / 扫参
@@ -22,6 +23,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +39,8 @@ import recipes as R  # noqa: E402
 MIN_VISIBLE = 0.001       # 「看得见的变化」：差异像素占画布的比例下限（描述文字变了字节就会变，所以按像素比）。
                           # 死参数是 0；16:9 画布上一行小字换了内容约 0.15%，所以不能定在 0.2%。仍是先验，没有校准样本
 MIN_VALID = 0.9           # 扫参合法率的下限。启动先验，没有校准样本
+MIN_VARIETY = 8           # 表达范围：装饰类条目随机出 24 张，版面上至少分得出这么多类。
+                          # 来由：写死四种版式的海报量出来是 5 类；规则化之后 12 类以上。8 在两者之间
 
 
 class Param:
@@ -91,8 +95,9 @@ class Param:
 class Entry:
     """一个登记过的生成器。fn(c) 的 c 是全部参数的取值（dict），返回完整 SVG 文本。"""
 
-    def __init__(self, id, makes, medium, spec, params, notes, fn):
+    def __init__(self, id, makes, medium, spec, params, notes, fn, varied=False):
         self.id, self.makes, self.medium, self.notes, self.fn = id, makes, medium, notes, fn
+        self.varied = varied
         self.params = dict(params or {})
         for n, p in self.params.items():
             p.name = n
@@ -145,7 +150,7 @@ class Entry:
 _ENTRIES = {}
 
 
-def gen(id, makes, medium="svg", spec=None, params=None, notes=""):
+def gen(id, makes, medium="svg", spec=None, params=None, notes="", varied=False):
     """登记一个生成器。
 
     id        点号分层：类别.变体（poster.vertical）
@@ -153,6 +158,7 @@ def gen(id, makes, medium="svg", spec=None, params=None, notes=""):
     spec      配套 spec 的文件名（与本文件同目录）；没有 spec 的条目进不了索引
     params    dict(名=Param(…))，顺序就是索引里给模型看的顺序
     notes     给模型的提醒：这个生成器擅长什么、什么时候不该用
+    varied    True 表示这是装饰类条目，表达范围要宽：入库门按「版面上分得出几类」判（图表、图标靠数据与内容，不判）
     被装饰的函数 fn(c) 返回完整 SVG 文本；一切随机来自 c["seed"]，不读全局状态。"""
     if "png" in (params or {}):
         raise ValueError("参数名 png 留给 render()（PNG 倍数），生成器 %s 换个名字" % id)
@@ -160,7 +166,7 @@ def gen(id, makes, medium="svg", spec=None, params=None, notes=""):
     def deco(fn):
         if id in _ENTRIES:
             raise ValueError("生成器 %s 登记了两次" % id)
-        _ENTRIES[id] = Entry(id, makes, medium, spec, params, notes, fn)
+        _ENTRIES[id] = Entry(id, makes, medium, spec, params, notes, fn, varied)
         return fn
     return deco
 
@@ -185,6 +191,18 @@ def svg(id, **kw):
     if not isinstance(out, str) or "<svg" not in out:
         raise ValueError("生成器 %s 没有返回 SVG 文本" % id)
     return out
+
+
+def fragment(id, **kw):
+    """条目当零件用：返回 (片段, 宽, 高)。片段是 <svg> 里除 <title>/<desc> 和底色矩形之外的全部内容（含 <defs>、<style>）。
+    坐标是条目自己画幅里的绝对坐标：放进更大的画布时用 <g transform="translate(x,y)"> 平移，不要缩放
+    （缩放会把描边一起放大）。条目内部的 id 原样保留，同一张图里放两个片段前先确认 id 不撞。"""
+    s = svg(id, **kw)
+    m = re.search(r'<svg[^>]*viewBox="0 0 (\S+) (\S+)"[^>]*>(.*)</svg>', s, re.S)
+    body = re.sub(r"<title>.*?</title>", "", m.group(3), flags=re.S)
+    body = re.sub(r"<desc>.*?</desc>", "", body, flags=re.S)
+    body = re.sub(r'<rect[^>]*\bid="bg"[^>]*/>', "", body)
+    return body.strip(), int(float(m.group(1))), int(float(m.group(2)))
 
 
 def render(id, out, png=None, **kw):
